@@ -1,16 +1,24 @@
 # AirScope
 
-**Explainable next-day fine-particle forecasting in Yerevan**
+**Explainable next-day PM₂.₅ forecasting in Yerevan**
 
-Arame Gevorgyan · Student 202405007
+**Individual machine learning project** · French University in Armenia (UFAR)
 
-French University in Armenia (UFAR) · Faculty of IMA · Year 3 · Academic year 2026–2027
+Faculty of IMA · Year 3 · Academic year 2026–2027
+
+**Student** Arame Gevorgyan · 202405007 · **Supervisor** Varazdat Avetisyan
+
+[Open the MVP](https://51.21.135.235/) · [Google Colab](https://colab.research.google.com/drive/1WpW6nMddNU3F8nd_4choV0iU65GH6FY_) · [Colab ZIP](https://github.com/aramegevorgyan/AirScope/raw/refs/heads/app/colab/AirScope_project.zip) · [Source code](https://github.com/aramegevorgyan/AirScope/tree/app)
 
 ### Abstract
 
-AirScope forecasts a continuous next-day PM₂.₅ mean at three Clarity monitoring stations in Yerevan. At 23:00 local time the task is to issue one point forecast per eligible station. The prediction target requires at least 18 measured hours. The research question is whether earlier pollution measurements and deterministic calendar features improve on repeating the current-day mean. The language model explains saved evidence; numerical forecasts are produced by the selected regression method. Three expanding-window folds were used inside each station’s training period. Separate chronological validation selected linear regression at Aram, a random forest at Rubinyants and persistence at Arshakunyats. On the original test dates the corresponding mean absolute errors were 3.76, 3.28 and 10.85 µg/m³. The later temporal replay had only seven station-date observations across the three streets. The main empirical conclusion is station dependent: additional model complexity has a small benefit on one historical comparison and cannot be justified as a universal improvement.
+AirScope forecasts the next day’s average PM₂.₅ concentration at three Clarity monitoring stations in Yerevan. At 23:00 local time the task is to issue one point forecast per eligible station. The prediction target requires at least 18 measured hours. The research question is whether earlier pollution measurements and deterministic calendar features improve on repeating the current-day mean. The selected forecasting method produces the estimate. Gemma explains the results using saved evidence.
 
-**Study material:** nine executed notebooks, preserved original reports, dated predictions, source archives and reproducibility tests.
+We compared four methods using three expanding training folds and a separate chronological validation period. Validation MAE selected linear regression at Aram, random forest at Rubinyants and persistence at Arshakunyats. Their mean absolute errors on the original test dates were 3.76, 3.28 and 10.85 µg/m³, respectively. Only the Rubinyants forest improved on persistence in the historical test. The later evaluation had just seven eligible station-date observations, too few to establish a reliable ranking.
+
+### Reproduce the study
+
+Download the Colab ZIP above, open Google Colab, choose **Runtime → Run all** and upload the compressed file when prompted. Enable **retrain** to repeat the study. The default run displays the saved results.
 
 <!-- page -->
 
@@ -43,7 +51,7 @@ Station-specific analyses appear within sections 7, 9, 10 and 13. The full numer
 
 # 1. Introduction
 
-AirScope forecasts a continuous next-day PM₂.₅ mean at three Clarity monitoring stations in Yerevan. At 23:00 local time the task is to issue one point forecast per eligible station. The prediction target requires at least 18 measured hours. The research question is whether earlier pollution measurements and deterministic calendar features improve on repeating the current-day mean. The language model explains saved evidence; numerical forecasts are produced by the selected regression method.
+AirScope forecasts the next day’s average PM₂.₅ concentration at three Clarity monitoring stations in Yerevan. At 23:00 local time the task is to issue one point forecast per eligible station. The prediction target requires at least 18 measured hours. The research question is whether earlier pollution measurements and deterministic calendar features improve on repeating the current-day mean. The selected forecasting method produces the estimate. Gemma explains the results using saved evidence.
 
 A street-level average is useful because it can be paired with a named instrument and a subsequent outcome. A model can therefore be challenged with a concrete question: how far was its estimate from the measured mean on each eligible date? A citywide label would pool different instruments and could hide local failures.
 
@@ -640,7 +648,7 @@ Impurity weights and missingness-indicator coefficients appear in model_weights.
 
 The Flask controller resolves a whitelisted station ID to its report, estimator and observations. The station ID and sensor identity are checked when loading current results and making a live prediction. A shared calendar feature function serves the research and live paths.
 
-For a chat comparison the server computes station-labelled scores and dated results. The local Gemma 3n E2B model interprets them through Ollama. Numeric station facts can be rendered directly from verified evidence. The fallback handles missing services. A historical forecast error describes the sample; it is not a prediction interval.
+On AWS EC2, Nginx serves the Flask dashboard over HTTPS. A separate updater checks OpenAQ hourly and stores observations in SQLite. Gemma 3n E2B runs through a private Ollama service. AirScope supplies station-specific evidence and checks generated answers. The dashboard remains available if the assistant is offline.
 
 ![Local dashboard capture for Aram Street. Historical comparisons remain available without an API key.](figures/site-2960639.png)
 
@@ -664,7 +672,7 @@ The data audit reconstructed hourly and daily coverage before selecting examples
 
 # 15. Limitations
 
-The archive identifies measurement periods. It does not identify the first time each value was available through OpenAQ. The historical study is consequently an issue-time reconstruction. A live forecast requires a verified pre-cutoff snapshot. An unvisited station or an offline API may have no snapshot.
+The archive identifies measurement periods. It does not identify the first time each value was available through OpenAQ. The historical study is consequently an issue-time reconstruction. A live forecast requires a verified pre-cutoff snapshot. The scheduler can miss a snapshot when the API is unavailable or a station reports too few hours.
 
 A daily mean accepts 18 of 24 hourly intervals. The missing six can be systematically different. Removing unobserved targets avoids invented ground truth, but it makes accuracy conditional on coverage. The three instruments sample particular streets. Outdoor concentrations at one location cannot establish an individual’s exposure, the cause of an episode or citywide conditions.
 
@@ -672,7 +680,7 @@ The original historical tests were inspected before this study. Re-evaluation on
 
 Validation permutation importance and regression coefficients describe fitted associations. Different correlated features can substitute for each other. Selected linear and tree methods have different extrapolation behavior. No aligned historical issue-time meteorological forecasts entered the evaluation. A future study could pre-register incremental features and add weather forecasts archived with their release times.
 
-Gemma is an explanation interface. It has no independent pollution sensor or calibrated forecast distribution. Numeric results should be traced to the server’s records. Public EC2 hosting, TLS and sustained real-time forecast availability require a separate deployment and operational verification.
+Gemma is an explanation interface. It has no independent pollution sensor or calibrated forecast distribution. Numeric results should be traced to the server’s records. The EC2 dashboard was verified over HTTPS on 17 December 2026. It used the delayed OpenAQ archive. Live next-day forecasts require an API key and sufficient observations received before the cutoff.
 
 OpenAQ explains that its daily archive objects are published after the measurement day and may be patched. The frozen ZIP checksums identify the precise source version used here. Requests made after 23:00 cannot certify what the API had returned earlier that night. No authenticated live OpenAQ request was exercised in the final verification environment.
 
@@ -686,7 +694,7 @@ Next pre-register a longer later evaluation window before choosing any new model
 
 Finally test archived weather forecasts with provider issue timestamps. Compare the same station/date rows with and without meteorological features. Evaluate additional rolling dispersion and trend features using the same purged training folds before future lock-in. A pooled model with station indicators is another candidate, provided training and validation preserve time across stations.
 
-Operationally, automate pre-issue polling, monitor data freshness, and verify resource usage and TLS on the intended EC2 host. These are proposed extensions.
+The deployed updater checks the delayed archive hourly. A prospective study should monitor missed issue times, API delays, sensor outages and forecast accuracy across seasons.
 
 <!-- page -->
 
@@ -720,7 +728,7 @@ Use tables/folds.csv, grid_search.csv, parameters.csv, periods.csv, scores.csv, 
 
 
 
-The Dockerfile packages the deployed web dependencies, the application, shared forecasting code and saved artifacts. Compose connects the private Ollama service to the web container. The public EC2 endpoint has not been verified.
+The AWS MVP runs the web app, updater and private Ollama service in Docker. Notebook 10 optionally refreshes the dashboard separately from the experiment. Colab runs in a temporary session.
 
 <!-- page -->
 

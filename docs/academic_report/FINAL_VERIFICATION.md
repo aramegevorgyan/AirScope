@@ -62,4 +62,4 @@ docker compose config -q
 docker build -t airscope:ufar-academic .
 ```
 
-The academic experiment uses the archive. Authenticated live API operation and public EC2 deployment were not verified. No API key is included and no Git push was made. The numerical forecasts remain point estimates. Archived measurement timestamps alone cannot establish historical API arrival time.
+The academic experiment uses the archive. On 17 December 2026 the [EC2 MVP](https://51.21.135.235/) served the dashboard over HTTPS and reported successful archive checks for all three stations. Ollama was available. The OpenAQ v3 key was absent, so live API forecasts remain unverified. The numerical forecasts remain point estimates. Archived measurement timestamps alone cannot establish historical API arrival time.
