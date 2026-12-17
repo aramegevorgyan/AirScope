@@ -1,3 +1,5 @@
+<a name="page-1"></a>
+
 # AirScope
 
 **Explainable next-day PM₂.₅ forecasting in Yerevan**
@@ -22,32 +24,55 @@ Download the Colab ZIP above, open Google Colab, choose **Runtime → Run all** 
 
 <!-- page -->
 
+<a name="page-2"></a>
+
 # Contents
 
-- 1. Introduction · p. 3
-- 2. Problem statement and 3. Objectives · p. 4
-- 4. Data sources · p. 5
-- 5. Dataset description · p. 6
-- 6. Data preprocessing · p. 7
-- 7. Exploratory data analysis · p. 10
-- 8. Machine-learning methodology · p. 17
-- 9. Model development · p. 20
-- 10. Model evaluation · p. 26
-- 11. Model comparison · p. 30
-- 12. Best model selection · p. 32
-- 13. Aram · interpretation · p. 34
-- 13. Rubinyants · interpretation · p. 35
-- 13. Arshakunyats · interpretation · p. 36
-- 14. Conclusions · p. 38
-- 15. Limitations · p. 39
-- 16. Future work · p. 40
-- 17. References · p. 41
-- Appendix A · Reproducibility · p. 42
-- Appendix B · Evidence directory · p. 43
-
-Station-specific analyses appear within sections 7, 9, 10 and 13. The full numerical tables retain precision beyond the two decimals displayed in the report. Historical test and later evaluation results are identified separately throughout.
+- [1. Introduction · p. 3](#page-3)
+- [2. Problem statement and 3. Objectives · p. 4](#page-4)
+- [4. Data sources · p. 5](#page-5)
+- [5. Dataset description · p. 6](#page-6)
+- [6. Data preprocessing · p. 7](#page-7)
+- [6.1 Feature construction · p. 8](#page-8)
+- [6.2 Training-fold feature sensitivity · p. 9](#page-9)
+- [7. Exploratory data analysis · p. 10](#page-10)
+- [7.1 Aram · concentration and coverage · p. 11](#page-11)
+- [7.2 Aram · temporal structure · p. 12](#page-12)
+- [7.1 Rubinyants · concentration and coverage · p. 13](#page-13)
+- [7.2 Rubinyants · temporal structure · p. 14](#page-14)
+- [7.1 Arshakunyats · concentration and coverage · p. 15](#page-15)
+- [7.2 Arshakunyats · temporal structure · p. 16](#page-16)
+- [8. Machine-learning methodology · p. 17](#page-17)
+- [8.1 Model families · p. 18](#page-18)
+- [8.2 Boosting and generalization · p. 19](#page-19)
+- [9. Model development · p. 20](#page-20)
+- [9.1 Hyperparameter search · p. 21](#page-21)
+- [9.2 Validation chronology · p. 22](#page-22)
+- [9.3 Aram · Grid Search results · p. 23](#page-23)
+- [9.3 Rubinyants · Grid Search results · p. 24](#page-24)
+- [9.3 Arshakunyats · Grid Search results · p. 25](#page-25)
+- [10. Model evaluation · p. 26](#page-26)
+- [10.1 Aram · dated residuals · p. 27](#page-27)
+- [10.1 Rubinyants · dated residuals · p. 28](#page-28)
+- [10.1 Arshakunyats · dated residuals · p. 29](#page-29)
+- [11. Model comparison · p. 30](#page-30)
+- [11.1 Paired evidence for the baseline · p. 31](#page-31)
+- [12. Best model selection · p. 32](#page-32)
+- [12.1 Reserved later evaluation · p. 33](#page-33)
+- [13. Aram · interpretation · p. 34](#page-34)
+- [13. Rubinyants · interpretation · p. 35](#page-35)
+- [13. Arshakunyats · interpretation · p. 36](#page-36)
+- [13.1 System architecture and assistant · p. 37](#page-37)
+- [14. Conclusions · p. 38](#page-38)
+- [15. Limitations · p. 39](#page-39)
+- [16. Future work · p. 40](#page-40)
+- [17. References · p. 41](#page-41)
+- [Appendix A · Reproducibility · p. 42](#page-42)
+- [Appendix B · Evidence directory · p. 43](#page-43)
 
 <!-- page -->
+
+<a name="page-3"></a>
 
 # 1. Introduction
 
@@ -63,6 +88,8 @@ The daily target is constructed before chronological evaluation; actual availabi
 
 <!-- page -->
 
+<a name="page-4"></a>
+
 # 2. Problem statement and 3. Objectives
 
 Let t denote the local issue date. The task is to estimate the observed daily mean on date t+1, in µg/m³, for the same station. Forecast eligibility depends on coverage at issue time; evaluation eligibility also requires a later measured outcome. No region-wide exposure or individual health outcome is modeled.
@@ -76,6 +103,8 @@ Let t denote the local issue date. The task is to estimate the observed daily me
 The fitted forecasting estimator is independent of the local explanation service.
 
 <!-- page -->
+
+<a name="page-5"></a>
 
 # 4. Data sources
 
@@ -92,6 +121,8 @@ The displayed first and last hours describe the historical extraction window. La
 The public archive supplies measurement periods. A recorded interval end is evidence about when pollution was measured. Actual arrival time in the API is unavailable for retrospective records. The live path therefore uses a timestamped snapshot received before issue.
 
 <!-- page -->
+
+<a name="page-6"></a>
 
 # 5. Dataset description
 
@@ -115,6 +146,8 @@ Temporal fields identify the hour, issue day and target day. Categorical fields 
 
 <!-- page -->
 
+<a name="page-7"></a>
+
 # 6. Data preprocessing
 
 Read a source timestamp as offset-aware and reject invalid timestamps. Group strictly within the instrument and unit. Parse finite concentrations, reject negative values and collapse identical timestamp/value records. If valid values disagree at one timestamp, exclude that timestamp. A conflict provides no defensible value to retain. Equal-valued readings at different times remain distinct.
@@ -130,6 +163,8 @@ The historical extraction has no detected violations in these fields among match
 Filling a target would turn an assumption into the grading reference. Retain missing targets and exclude them from scoring. Median imputation of optional model inputs occurs inside the training pipeline; missingness indicators retain evidence of gaps. Histogram boosting handles missing inputs internally.
 
 <!-- page -->
+
+<a name="page-8"></a>
 
 # 6.1 Feature construction
 
@@ -152,6 +187,8 @@ Seven-day extrema, dispersion and change can encode episode dynamics but are sen
 
 <!-- page -->
 
+<a name="page-9"></a>
+
 # 6.2 Training-fold feature sensitivity
 
 The experiment held OLS, date assignments, imputation policy and outcome constant. The extended version adds the standard deviation, minimum and maximum of qualified daily means in the preceding seven calendar days (at least three measured days), and the change from two days ago to yesterday. These quantities can be computed before issue time.
@@ -165,6 +202,8 @@ The experiment held OLS, date assignments, imputation policy and outcome constan
 The comparison reports mean MAE over the same three purged training folds. A negative difference favours the extended design. These overlapping summaries can amplify noise or collinearity in short windows. This exploratory check motivates a prospectively locked feature study; the ten-input operational protocol remains fixed.
 
 <!-- page -->
+
+<a name="page-10"></a>
 
 # 7. Exploratory data analysis
 
@@ -182,6 +221,8 @@ A joint-date comparison controls the calendar support; the marginal descriptive 
 
 <!-- page -->
 
+<a name="page-11"></a>
+
 # 7.1 Aram · concentration and coverage
 
 ![The median is 20.50 µg/m³ and the mean is 34.73. 37 days cross a Tukey fence. Retaining those measured days makes RMSE informative about large misses.](figures/Aram_distribution.png)
@@ -195,6 +236,8 @@ The median is 20.50 µg/m³ and the mean is 34.73. 37 days cross a Tukey fence. 
 The sample variance is 1104.57 (µg/m³)², the interquartile range is 29.08 µg/m³ and the full observed range is 6.87–227.95 µg/m³. These statistics concern qualifying daily means.
 
 <!-- page -->
+
+<a name="page-12"></a>
 
 # 7.2 Aram · temporal structure
 
@@ -210,6 +253,8 @@ The weekday profile groups measured daily means; the hour profile groups measure
 
 <!-- page -->
 
+<a name="page-13"></a>
+
 # 7.1 Rubinyants · concentration and coverage
 
 ![The median is 16.95 µg/m³ and the mean is 29.56. 37 days cross a Tukey fence. Retaining those measured days makes RMSE informative about large misses.](figures/Rubinyants_distribution.png)
@@ -223,6 +268,8 @@ The median is 16.95 µg/m³ and the mean is 29.56. 37 days cross a Tukey fence. 
 The sample variance is 768.34 (µg/m³)², the interquartile range is 24.00 µg/m³ and the full observed range is 5.11–202.79 µg/m³. These statistics concern qualifying daily means.
 
 <!-- page -->
+
+<a name="page-14"></a>
 
 # 7.2 Rubinyants · temporal structure
 
@@ -238,6 +285,8 @@ The weekday profile groups measured daily means; the hour profile groups measure
 
 <!-- page -->
 
+<a name="page-15"></a>
+
 # 7.1 Arshakunyats · concentration and coverage
 
 ![The median is 20.35 µg/m³ and the mean is 37.54. 37 days cross a Tukey fence. Retaining those measured days makes RMSE informative about large misses.](figures/Arshakunyats_distribution.png)
@@ -252,6 +301,8 @@ The sample variance is 1471.07 (µg/m³)², the interquartile range is 35.11 µg
 
 <!-- page -->
 
+<a name="page-16"></a>
+
 # 7.2 Arshakunyats · temporal structure
 
 ![The largest hourly average occurs at 21:00 local time. The monthly means range from 11.85 to 83.06 µg/m³. Unequal coverage limits seasonal interpretation; cyclical calendar terms can capture periodic associations.](figures/Arshakunyats_calendar.png)
@@ -265,6 +316,8 @@ At a one-day calendar displacement the measured series has autocorrelation 0.90.
 The weekday profile groups measured daily means; the hour profile groups measured hourly bins. A change in which dates had coverage can change both. Spearman correlations in the companion table measure monotone rather than strictly linear association.
 
 <!-- page -->
+
+<a name="page-17"></a>
 
 # 8. Machine-learning methodology
 
@@ -286,6 +339,8 @@ In an expanding fold, the training set grows as the forecast origin advances. Re
 
 <!-- page -->
 
+<a name="page-18"></a>
+
 # 8.1 Model families
 
 ## Linear regression and ordinary least squares
@@ -302,6 +357,8 @@ A random forest averages trees, $\hat f(x)=B^{-1}\sum_{b=1}^B T_b(x)$. Bootstrap
 
 <!-- page -->
 
+<a name="page-19"></a>
+
 # 8.2 Boosting and generalization
 
 ## Gradient boosting and histogram bins
@@ -317,6 +374,8 @@ For squared loss under the usual random-training-sample thought experiment, expe
 
 
 <!-- page -->
+
+<a name="page-20"></a>
 
 # 9. Model development
 
@@ -338,6 +397,8 @@ Aram uses fixed calendar boundaries. For the additional streets the original chr
 
 <!-- page -->
 
+<a name="page-21"></a>
+
 # 9.1 Hyperparameter search
 
 ## Hyperparameters and Grid Search
@@ -352,6 +413,8 @@ Search two tree families per station: random forest (200 trees; depth 3/5; minim
 The random forest explores depth, leaf sample size and available-feature fraction at 200 trees. Boosting explores learning rate, leaf count and L2 at 150 iterations. A small grid is adequate for demonstrating fold sensitivity on a few hundred examples. More candidates increase compute and selection uncertainty.
 
 <!-- page -->
+
+<a name="page-22"></a>
 
 # 9.2 Validation chronology
 
@@ -373,6 +436,8 @@ A training-fold MAE describes a succession of smaller training sets. Validation 
 
 <!-- page -->
 
+<a name="page-23"></a>
+
 # 9.3 Aram · Grid Search results
 
 ![The best tree candidate has mean fold MAE 13.99 µg/m³. Vertical bars show variability across three successive periods; they are descriptive rather than confidence intervals.](figures/Aram_search.png)
@@ -391,6 +456,8 @@ The best tree candidate has mean fold MAE 13.99 µg/m³. Vertical bars show vari
 Each point averages three later fold blocks. Training-fold spread can exceed differences between adjacent configurations. The full CSV includes the split-specific scores, fit times, mean and standard deviation for every candidate.
 
 <!-- page -->
+
+<a name="page-24"></a>
 
 # 9.3 Rubinyants · Grid Search results
 
@@ -411,6 +478,8 @@ Each point averages three later fold blocks. Training-fold spread can exceed dif
 
 <!-- page -->
 
+<a name="page-25"></a>
+
 # 9.3 Arshakunyats · Grid Search results
 
 ![The best tree candidate has mean fold MAE 15.53 µg/m³. Vertical bars show variability across three successive periods; they are descriptive rather than confidence intervals.](figures/Arshakunyats_search.png)
@@ -430,6 +499,8 @@ Each point averages three later fold blocks. Training-fold spread can exceed dif
 
 <!-- page -->
 
+<a name="page-26"></a>
+
 # 10. Model evaluation
 
 ## Errors, residuals and explanatory importance
@@ -441,6 +512,8 @@ The coefficient of determination is $R^2=1-\sum_i e_i^2/\sum_i(y_i-\bar y)^2$. T
 Errors have different units: MSE carries squared units while RMSE and MAE can be compared directly to a concentration. R² measures a relative fit and should not be averaged across different station samples without explaining the weights. Inspect signed residuals for systematic under- or overprediction.
 
 <!-- page -->
+
+<a name="page-27"></a>
 
 # 10.1 Aram · dated residuals
 
@@ -463,6 +536,8 @@ A scatter point below the equality line indicates a forecast below its associate
 
 <!-- page -->
 
+<a name="page-28"></a>
+
 # 10.1 Rubinyants · dated residuals
 
 ![Mean signed residual is 0.31 µg/m³. The largest absolute miss is 31.89 on 2026-11-28. Gaps in the line denote unscored dates. A large miss motivates reporting RMSE and individual cases.](figures/Rubinyants_errors.png)
@@ -483,6 +558,8 @@ Validation selects Random forest. Its historical test MAE is 3.28 versus 3.39 µ
 A scatter point below the equality line indicates a forecast below its associated observation. The time series preserves gaps so a line does not imply daily observations across a long outage.
 
 <!-- page -->
+
+<a name="page-29"></a>
 
 # 10.1 Arshakunyats · dated residuals
 
@@ -505,6 +582,8 @@ A scatter point below the equality line indicates a forecast below its associate
 
 <!-- page -->
 
+<a name="page-30"></a>
+
 # 11. Model comparison
 
 | street | model | old_mae | new_mae | old_rmse | new_rmse |
@@ -526,6 +605,8 @@ The historical column comes from the originally saved reports. The current colum
 
 <!-- page -->
 
+<a name="page-31"></a>
+
 # 11.1 Paired evidence for the baseline
 
 The sum of per-date absolute error differences isolates the days behind the original method’s advantage or loss. A positive difference means the original validation winner had a larger absolute error than persistence.
@@ -540,6 +621,8 @@ At Aram the excess loss was spread across dates. On its highest observed histori
 
 <!-- page -->
 
+<a name="page-32"></a>
+
 # 12. Best model selection
 
 | street | selected | train_mae | cv_mae | valid_mae | historical_mae | persistence_mae |
@@ -553,6 +636,8 @@ Aram’s linear model was chosen on validation although its historical test MAE 
 Computation is a secondary consideration. Persistence requires one number, OLS one matrix–vector calculation, and tree ensembles multiple traversals. Selection remained entirely metric-based. CV values shown here average the selected configuration’s training-fold errors; for tuned configurations those folds participated in parameter selection.
 
 <!-- page -->
+
+<a name="page-33"></a>
 
 # 12.1 Reserved later evaluation
 
@@ -574,6 +659,8 @@ Computation is a secondary consideration. Persistence requires one number, OLS o
 These dates come after the original archive endpoint. The predeclared coverage rule sharply reduces their number. A single Arshakunyats example yields an absolute error but no meaningful R². The large errors challenge extrapolation from the earlier test results. They cannot identify which method will win over a future season.
 
 <!-- page -->
+
+<a name="page-34"></a>
 
 # 13. Aram · interpretation
 
@@ -598,6 +685,8 @@ Impurity weights and missingness-indicator coefficients appear in model_weights.
 
 <!-- page -->
 
+<a name="page-35"></a>
+
 # 13. Rubinyants · interpretation
 
 ![The largest observed increase is 15.64 µg/m³ when persistence_ug_m3 is shuffled for Random forest. Shared information between predictors limits causal interpretation.](figures/Rubinyants_importance.png)
@@ -620,6 +709,8 @@ Largest absolute OLS coefficients on their original feature scales
 Impurity weights and missingness-indicator coefficients appear in model_weights.csv. The permutation score uses later validation examples. Neither a large coefficient nor a large permutation effect identifies the emissions source.
 
 <!-- page -->
+
+<a name="page-36"></a>
 
 # 13. Arshakunyats · interpretation
 
@@ -644,6 +735,8 @@ Impurity weights and missingness-indicator coefficients appear in model_weights.
 
 <!-- page -->
 
+<a name="page-37"></a>
+
 # 13.1 System architecture and assistant
 
 The Flask controller resolves a whitelisted station ID to its report, estimator and observations. The station ID and sensor identity are checked when loading current results and making a live prediction. A shared calendar feature function serves the research and live paths.
@@ -655,6 +748,8 @@ On AWS EC2, Nginx serves the Flask dashboard over HTTPS. A separate updater chec
 Local dashboard capture for Aram Street. Historical comparisons remain available without an API key.
 
 <!-- page -->
+
+<a name="page-38"></a>
 
 # 14. Conclusions
 
@@ -669,6 +764,8 @@ The data audit reconstructed hourly and daily coverage before selecting examples
 | Arshakunyats | Random forest | 15.44 | Persistence | 10.85 | 1 | 70.15 |
 
 <!-- page -->
+
+<a name="page-39"></a>
 
 # 15. Limitations
 
@@ -686,6 +783,8 @@ OpenAQ explains that its daily archive objects are published after the measureme
 
 <!-- page -->
 
+<a name="page-40"></a>
+
 # 16. Future work
 
 The first priority is a prospective archive: collect each station response before cutoff, log the forecast with its model version, and score it once a quality-qualified outcome arrives. Keep unsuccessful forecast attempts so coverage can be measured jointly with accuracy.
@@ -697,6 +796,8 @@ Finally test archived weather forecasts with provider issue timestamps. Compare 
 The deployed updater checks the delayed archive hourly. A prospective study should monitor missed issue times, API delays, sensor outages and forecast accuracy across seasons.
 
 <!-- page -->
+
+<a name="page-41"></a>
 
 # 17. References
 
@@ -710,6 +811,8 @@ The deployed updater checks the delayed archive hourly. A prospective study shou
 8. US Environmental Protection Agency. General educational context used by the website’s assistant. [Health and environmental effects of particulate matter](https://www.epa.gov/pm-pollution/health-and-environmental-effects-particulate-matter-pm).
 
 <!-- page -->
+
+<a name="page-42"></a>
 
 # Appendix A · Reproducibility
 
@@ -731,6 +834,8 @@ Use tables/folds.csv, grid_search.csv, parameters.csv, periods.csv, scores.csv, 
 The AWS MVP runs the web app, updater and private Ollama service in Docker. Notebook 10 optionally refreshes the dashboard separately from the experiment. Colab runs in a temporary session.
 
 <!-- page -->
+
+<a name="page-43"></a>
 
 # Appendix B · Evidence directory
 

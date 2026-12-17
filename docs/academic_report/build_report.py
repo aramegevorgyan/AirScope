@@ -219,9 +219,15 @@ def build():
         "The experiment held OLS, date assignments, imputation policy and outcome constant. The extended version adds the standard deviation, minimum and maximum of qualified daily means in the preceding seven calendar days (at least three measured days), and the change from two days ago to yesterday. These quantities can be computed before issue time.\n\n"
         +markdown(sensitivity.reset_index())+
         "\n\nThe comparison reports mean MAE over the same three purged training folds. A negative difference favours the extended design. These overlapping summaries can amplify noise or collinearity in short windows. This exploratory check motivates a prospectively locked feature study; the ten-input operational protocol remains fixed."))
-    contents="\n".join(f"- {title} · p. {i}" for i,(title,_) in enumerate(pages[2:],3) if not re.match(r"^\d+[.]\d",title))
-    pages[1]=("Contents",contents+"\n\nStation-specific analyses appear within sections 7, 9, 10 and 13. The full numerical tables retain precision beyond the two decimals displayed in the report. Historical test and later evaluation results are identified separately throughout.")
-    assembled="\n\n<!-- page -->\n\n".join(f"# {title}\n\n{body}" for title,body in pages)
+    # Assign destinations after every insertion so that repeated section numbers
+    # for different streets still resolve to distinct pages.
+    contents = "\n".join(f"- [{title} · p. {i}](#page-{i})"
+                         for i, (title, _) in enumerate(pages[2:], 3))
+    pages[1] = ("Contents", contents)
+    assembled = "\n\n<!-- page -->\n\n".join(
+        f'<a name="page-{i}"></a>\n\n# {title}\n\n{body}'
+        for i, (title, body) in enumerate(pages, 1)
+    )
     write("ACADEMIC_REPORT",assembled)
     return pages
 
@@ -243,7 +249,32 @@ def render(pages,pdf=False):
             formatted=formatted.replace(f"FORMULAKEY{i}END",e)
         return formatted
     css="""@page{size:A4;margin:15mm 17mm}body{font:11.4pt/1.5 Georgia,serif;color:#172a2b;margin:0}section{break-after:page}section:last-child{break-after:auto}h1,h2,h3,footer{font-family:Arial,sans-serif}h1{font-size:21pt;color:#195b58;margin:0 0 8mm}h2{font-size:14pt}h3{font-size:12pt}img:not(.formula){display:block;max-width:100%;max-height:75mm;margin:auto}img[src*="_monthly_cost."],img[src*="_importance."]{max-height:59mm}.formula{height:1.4em;vertical-align:middle}table{border-collapse:collapse;width:100%;font:8.7pt/1.35 Arial,sans-serif}td,th{padding:4px;border-bottom:1px solid #bbc9c7;text-align:left;overflow-wrap:anywhere}th{background:#e5eeeb}p{margin:.7em 0}li{margin:.16em 0}footer{color:#426766;font-size:8pt;margin:0 0 5mm;border-bottom:1px solid #c8d5d0}pre{white-space:pre-wrap;font-size:9pt}a{color:#155c58}"""
-    body="".join(f"<section><footer>UFAR · AIRSCOPE · ARAME GEVORGYAN &nbsp; | &nbsp; {i:02d}</footer><h1>{html.escape(t)}</h1>{typeset(b)}</section>" for i,(t,b) in enumerate(pages,1))
+    css += """
+    footer a{float:right;font-weight:bold}
+    #page-2 h1{margin-bottom:3mm}
+    nav a{display:flex;align-items:baseline;gap:7px;line-height:15pt;
+          font-family:Arial,sans-serif;font-size:10.5pt;font-weight:bold;text-decoration:none}
+    nav a.sub{padding-left:5mm;font-weight:normal;color:#304d4e;font-size:10pt}
+    nav a:hover,nav a:focus{background:#e5eeeb;text-decoration:underline}
+    nav .leader{flex:1;border-bottom:1px dotted #afc9c6}
+    nav .number{font-variant-numeric:tabular-nums}
+    """
+
+    def contents_html():
+        links = []
+        for i, (title, _) in enumerate(pages[2:], 3):
+            level = "sub" if re.match(r"^\d+\.\d", title) else "main"
+            links.append(f'<a class="{level}" href="#page-{i}">{html.escape(title)}'
+                         f'<span class="leader"></span><span class="number">{i}</span></a>')
+        return '<nav aria-label="Contents">' + "".join(links) + '</nav>'
+
+    def section(i, title, text):
+        back = '<a href="#page-2">Back to contents</a>' if i > 2 else ""
+        content = contents_html() if i == 2 else typeset(text)
+        return (f'<section id="page-{i}"><footer>{back}UFAR · AIRSCOPE · ARAME GEVORGYAN'
+                f' &nbsp; | &nbsp; {i:02d}</footer><h1>{html.escape(title)}</h1>{content}</section>')
+
+    body = "".join(section(i, title, text) for i, (title, text) in enumerate(pages, 1))
     dest=ROOT/"ACADEMIC_REPORT.html"
     dest.write_text(f'<!doctype html><html lang="en"><meta charset="utf-8"><title>AirScope · UFAR academic report</title><style>{css}</style><body>{body}</body></html>')
     if pdf:
