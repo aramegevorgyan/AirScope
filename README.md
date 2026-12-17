@@ -2,7 +2,7 @@
 
 AirScope is a Jupyter-led PM₂.₅ forecasting study with a Flask dashboard and a local Ollama explanation service.
 
-[![Open in Colab](https://colab.research.google.com/drive/1WpW6nMddNU3F8nd_4choV0iU65GH6FY_?authuser=2#scrollTo=workspace)
+[![Open in Colab]([https://colab.research.google.com/drive/1WpW6nMddNU3F8nd_4choV0iU65GH6FY_?authuser=2#scrollTo=workspace](https://colab.research.google.com/drive/1WpW6nMddNU3F8nd_4choV0iU65GH6FY_?usp=sharing))
 [![Live AWS app](https://51.21.135.235/?station=2960645#history)
 
 ## Run the project
