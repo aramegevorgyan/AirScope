@@ -7,3 +7,5 @@ data/*-evaluation.json
 data/*-model.joblib
 
 data/.gemma-download.*/
+
+instance/

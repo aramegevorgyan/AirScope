@@ -1,9 +1,12 @@
 services:
   web:
     build: .
+    image: airscope-web
+    pull_policy: build
     restart: unless-stopped
     environment:
       AIRSCOPE_SOURCE: archive
+      AIRSCOPE_SCHEDULED: "1"
       OLLAMA_URL: http://ollama:11434/api/chat
       OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma3n:e2b}
       OPENAQ_API_KEY: ${OPENAQ_API_KEY:-}
@@ -15,6 +18,23 @@ services:
     depends_on:
       ollama:
         condition: service_healthy
+
+  updater:
+    image: airscope-web
+    pull_policy: never
+    command: ["python", "updates.py"]
+    restart: unless-stopped
+    healthcheck:
+      disable: true
+    environment:
+      AIRSCOPE_SOURCE: archive
+      OPENAQ_API_KEY: ${OPENAQ_API_KEY:-}
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+    volumes:
+      - cutoff-snapshots:/app/instance
+    depends_on:
+      - web
 
   ollama:
     image: ollama/ollama:0.40.19

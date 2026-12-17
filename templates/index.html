@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f6f5ef">
   <title>AirScope · PM₂.₅ forecast lab</title>
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='airscope-icon.svg') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}?v=street-chat-2">
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}?v=station-updates-1">
 </head>
 <body>
   <header class="topbar">
@@ -32,7 +32,7 @@
         <a class="text-link" href="#models">Explore model results <span aria-hidden="true">↘</span></a>
       </div>
       <aside class="station-card">
-        <div class="card-topline"><span class="eyebrow">MONITORING STATION</span><span class="tag">{% if evaluation_ready %}PROVISIONAL RUN{% else %}MODEL PENDING{% endif %}</span></div>
+        <div class="card-topline"><span class="eyebrow">MONITORING STATION</span><span class="tag">{% if evaluation_ready %}HISTORICAL TEST{% else %}MODEL PENDING{% endif %}</span></div>
         <label class="station-select-label" for="station-select">Explore a station</label>
         <select id="station-select" class="station-select" aria-describedby="station-select-help">
           {% for station in stations %}
@@ -60,10 +60,19 @@
 
     <section class="live-feed-panel {{ live.status }}" aria-live="polite">
       <div class="feed-status-mark" aria-hidden="true">{% if live.status == "available" %}●{% else %}·{% endif %}</div>
-      <div class="feed-copy"><span class="eyebrow">OPENAQ LIVE SENSOR FEED</span><strong>{{ live.message }}</strong>
+      <div class="feed-copy"><span class="eyebrow">OPENAQ · {{ "HOURLY API" if live.latest else "DELAYED ARCHIVE" }}</span><strong>{{ live.message }}</strong>
+        {% if update.status in ("error", "overdue") %}<strong>Archive check {{ "failed" if update.status == "error" else "overdue" }}. Showing saved measurements.</strong>{% endif %}
+        {% if update.latest_file and not live.latest %}
+        <span>Latest archived hour ending {{ update.last_hour_end[:16]|replace("T", " ") }} Yerevan · {{ "%.1f"|format(update.last_hour_mean) }} µg/m³</span>
+        <span>{{ update.latest_file.date }} · {{ update.latest_file.valid_hours }}/24 hours{% if update.latest_file.valid_hours < 18 %} · Daily mean withheld. At least 18 hours required.{% endif %}</span>
+        {% endif %}
         {% if live.latest %}<span>Latest hourly period ended {{ live.latest.period_end }} · {{ "%.1f"|format(live.latest.value) }} {{ report.units if report else "µg/m³" }}{% if live.latest.flagged %} · provider flag present{% endif %}</span>{% endif %}
       </div>
-      {% if live.fetched_at %}<div class="feed-time"><span>Fetched</span><strong>{{ live.fetched_at }}</strong><span>{{ live.quality.returned_hours }} valid hours · {{ live.quality.flagged_hours }} flagged</span></div>{% endif %}
+      {% if live.fetched_at %}<div class="feed-time"><span>Fetched</span><strong>{{ live.fetched_at }}</strong><span>{{ live.quality.returned_hours }} valid hours · {{ live.quality.flagged_hours }} flagged</span></div>
+      {% elif update.last_success %}
+      <div class="feed-time"><span>Last successful archive check</span><strong>{{ update.last_success[:16]|replace("T", " ") }} Yerevan</strong>
+        <span><a href="https://docs.openaq.org/aws/about" target="_blank" rel="noreferrer">OpenAQ publication schedule ↗</a></span>
+      </div>{% endif %}
     </section>
 
     <section class="section assistant-section" id="assistant">
@@ -71,10 +80,10 @@
         <p class="eyebrow">01 / ASK AIRSCOPE</p>
         <h2>Ask about the<br>evidence.</h2>
         <p>Ask Gemma about air quality, compare the streets, or follow up on a forecast.</p>
-        <span class="model-chip"><span class="status-dot"></span> LOCAL MODEL · {{ ollama_model }}</span>
+        <span class="model-chip"><span class="status-dot"></span> SERVER · {{ ollama_model }}</span>
       </div>
       <div class="chat-card">
-        <div class="chat-heading"><div class="assistant-icon">A</div><div><strong>AirScope assistant</strong><span>Answers are tied to verified results</span></div><span class="local-badge">LOCAL</span></div>
+        <div class="chat-heading"><div class="assistant-icon">A</div><div><strong>AirScope assistant</strong><span>Answers are tied to verified results</span></div><span class="local-badge">SERVER</span></div>
         <div id="chat-log" class="chat-log" aria-live="polite">
           <div class="message assistant-message">Ask me about the station's latest readings, forecast, model comparison, or errors.</div>
         </div>
@@ -103,7 +112,7 @@
     <section class="section history-section" id="history">
       <div class="section-heading">
         <div><p class="eyebrow">02 / OBSERVATIONS</p><h2>Recent measured PM₂.₅</h2></div>
-        <p>Daily averages from the selected station’s own OpenAQ sensor. The most recent date may be partial; gaps remain visible.</p>
+        <p>Daily averages from the selected station’s own OpenAQ sensor. Archived days require at least 18 valid hours. Gaps remain visible.</p>
       </div>
       <div class="chart-card">
         <div class="chart-legend"><span><i class="legend-dot measured"></i>{% if live.status == "available" %}OpenAQ daily mean · recent API values{% else %}Measured daily mean{% endif %}</span><span class="chart-unit">µg/m³</span></div>
@@ -115,7 +124,7 @@
     <section class="section forecast-section">
       <div class="section-heading">
         <div><p class="eyebrow">03 / FORECAST</p><h2>A prediction, with its outcome</h2></div>
-        <p>{% if live_forecast.status == "forecast_available" %}Input snapshot received {{ live_forecast.snapshot_received_at }}.{% else %}{{ live_forecast.message }}{% endif %}</p>
+        <p>{% if live_forecast.status == "forecast_available" %}Input snapshot received {{ live_forecast.snapshot_received_at }}.{% elif replay and live.status == "key_missing" %}Historical replay. A live next-day forecast needs readings received before the 23:00 Yerevan cutoff.{% else %}{{ live_forecast.message }}{% endif %}</p>
       </div>
       {% if live_forecast.status == "forecast_available" %}
       <div class="forecast-card live-forecast-card">
@@ -127,7 +136,7 @@
         <div class="forecast-outcome live-outcome">
           <span class="eyebrow">SCHEDULED ISSUE TIME</span>
           <strong>{{ live_forecast.issue_time }}</strong>
-          <span class="outcome-delta">A forecast only; the target day has not been measured yet.</span>
+          <span class="outcome-delta">Forecast issued before the start of the target day.</span>
         </div>
         <div class="forecast-note">This prediction is computed from this station’s OpenAQ hourly readings and its own model. It is generated only after the 23:00 Yerevan issue cutoff and required coverage check.</div>
       </div>
@@ -143,7 +152,7 @@
           <strong>{{ "%.1f"|format(replay.measured) }} <small>{{ report.units }}</small></strong>
           <span class="outcome-delta">Absolute error {{ "%.1f"|format((replay.predicted - replay.measured)|abs) }} {{ report.units }}</span>
         </div>
-        <div class="forecast-note">Historical replay from the original test window ending {{ report.held_out_examples[-1].target_date }}. The observation became known after the original forecast cutoff.</div>
+        <div class="forecast-note">{% if replay.kind == "archive_replay" %}Historical replay using delayed OpenAQ data. The model used only earlier measurement periods. This replay is excluded from the original test scores.{% else %}Historical replay from the original test window ending {{ report.held_out_examples[-1].target_date }}.{% endif %}</div>
       </div>
       {% else %}
       <div class="forecast-card"><p>{{ live_forecast.message }}</p></div>
@@ -189,6 +198,6 @@
 
   <footer><a class="brand" href="/" aria-label="AirScope home"><img class="brand-logo" src="{{ url_for('static', filename='airscope-logo.svg') }}" alt=""></a><span>Data: Clarity via OpenAQ · CC0 1.0</span><span>For model exploration and evaluation</span></footer>
   <script id="chart-data" type="application/json">{{ {"history": history, "monthly": monthly, "test_metrics": report.metrics.test if report else []}|tojson }}</script>
-  <script src="{{ url_for('static', filename='app.js') }}?v=street-chat-2" defer></script>
+  <script src="{{ url_for('static', filename='app.js') }}?v=station-updates-1" defer></script>
 </body>
 </html>

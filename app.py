@@ -9,7 +9,7 @@ import os
 import re
 import sqlite3
 from contextlib import closing
-from forecast_data import daily_from_hours, features_from_daily
+from forecast_data import HIST_END, TARGET, daily_from_hours, features_from_daily
 import threading
 import time
 from copy import deepcopy
@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+import updates
 import joblib
 import numpy as np
 import pandas as pd
@@ -178,8 +179,13 @@ def fetch_live_station_data(station_id: str, *, force_refresh: bool = False) -> 
     if not OPENAQ_API_KEY:
         return _empty_live_state(
             "key_missing",
-            "Live OpenAQ data needs OPENAQ_API_KEY in the local environment. Showing saved station data where available.",
+            "Live API unavailable. OpenAQ publishes archive files about 72 hours after each day ends.",
         )
+    if not force_refresh and os.getenv("AIRSCOPE_SCHEDULED") == "1":
+        cached = updates.load(station_id, "api")
+        if cached and datetime.now(STATION_TIMEZONE) - _api_datetime(cached["fetched_at"]) < timedelta(hours=2):
+            return cached
+        return _empty_live_state("stale", "No recent API check succeeded. Showing saved data.")
     now_monotonic = time.monotonic()
     with _live_cache_lock:
         cached = _live_cache.get(station_id)
@@ -315,14 +321,42 @@ def save_cutoff_snapshot(station_id, fetched, hourly):
         app.logger.exception("Could not save cutoff snapshot for %s", station_id)
 
 
+def predict_station(station_id, report, values):
+    """Both historical replays and scheduled forecasts use the verified fitted artifact."""
+    model_path = station_paths(station_id)["model"]
+    current_mean = values["persistence_ug_m3"]
+    with model_path.open("rb") as stream:
+        if report.get("model_sha256") and hashlib.file_digest(stream,"sha256").hexdigest() != report["model_sha256"]:
+            raise ValueError("Forecast model and evaluation versions differ")
+        stream.seek(0)
+        artifact = joblib.load(stream)
+    model_name = report["selection"]["model"]
+    if artifact["sensor_id"] != STATIONS[station_id]["sensor_id"] or artifact.get("model_name", artifact.get("selected_model")) != model_name:
+        raise ValueError("Report and model identity mismatch")
+    predictors = artifact["predictors"]
+    if model_name == "Persistence":
+        prediction = current_mean
+    else:
+        estimator = artifact["estimator"]
+        frame = pd.DataFrame([[values[name] for name in predictors]], columns=predictors)
+        prediction = max(float(estimator.predict(frame)[0]), 0.0)
+    if not math.isfinite(prediction):
+        raise ValueError("Non-finite prediction")
+    return float(prediction)
+
+
 def make_live_forecast(station_id: str, report: dict[str, Any], live: dict[str, Any]) -> dict[str, Any]:
+    now = datetime.now(STATION_TIMEZONE)
+    saved = updates.load(station_id, "forecast")
+    target = (now.date() + timedelta(days=int(now.hour >= 23))).isoformat()
+    if saved and saved["target_date"] == target and saved["model"] == report["selection"]["model"]:
+        return saved
     if live["status"] != "available" and not snapshot_path(station_id, datetime.now(STATION_TIMEZONE).date()).is_file():
         return {"status": live["status"], "message": live["message"]}
     model_path = station_paths(station_id)["model"]
     if not model_path.is_file():
         return {"status": "model_pending", "message": "Live readings are available; this station's model has not been trained yet."}
 
-    now = datetime.now(STATION_TIMEZONE)
     if now.hour < 23:
         return {
             "status": "waiting_for_issue_time",
@@ -350,21 +384,8 @@ def make_live_forecast(station_id: str, report: dict[str, Any], live: dict[str, 
         return {"status": "waiting_for_coverage", "message": "The saved snapshot has fewer than 17 eligible hours."}
     target_date = issue.date() + timedelta(days=1)
     try:
-        with model_path.open("rb") as stream:
-            if report.get("model_sha256") and hashlib.file_digest(stream,"sha256").hexdigest() != report["model_sha256"]:
-                raise ValueError("Forecast model and evaluation versions differ")
-            stream.seek(0)
-            artifact = joblib.load(stream)
         model_name = report["selection"]["model"]
-        if artifact["sensor_id"] != STATIONS[station_id]["sensor_id"] or artifact.get("model_name", artifact.get("selected_model")) != model_name:
-            raise ValueError("Report and model identity mismatch")
-        predictors = artifact["predictors"]
-        if model_name == "Persistence":
-            prediction = current_mean
-        else:
-            estimator = artifact["estimator"]
-            frame = pd.DataFrame([[values[name] for name in predictors]], columns=predictors)
-            prediction = max(0.0, float(estimator.predict(frame)[0]))
+        prediction = predict_station(station_id, report, values)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         app.logger.exception("Could not create live forecast for station %s", station_id)
         return {"status": "model_error", "message": "The selected station's model could not create a forecast."}
@@ -392,7 +413,29 @@ def read_report(station_id: str = "2960639") -> dict[str, Any]:
     return report
 
 
+def archive_replays(report):
+    data = updates.load(str(report["location_id"]), "replays") or {}
+    if data.get("sha256") == report.get("model_sha256"):
+        return data.get("rows", [])
+    return []
+
+
+def update_info(station_id):
+    check = updates.load(station_id, "check") or {"status": "pending"}
+    if check.get("last_attempt") and datetime.now(STATION_TIMEZONE) - _api_datetime(check["last_attempt"]) > timedelta(hours=2):
+        check["status"] = "overdue"
+    data = updates.load(station_id, "archive")
+    if data:
+        check.update(source=data["source"], latest_file=data["history"][-1],
+                     last_hour_end=data["last_hour_end"], last_hour_mean=data["last_hour_mean"])
+    return check
+
+
 def read_latest_observation(station_id: str = "2960639") -> dict[str, Any]:
+    rows = updated_history(station_id)
+    for row in reversed(rows):
+        if row["value"] is not None:
+            return row
     observation_db = station_paths(station_id)["observations"]
     if not observation_db.is_file():
         return {"date": None, "value": None, "valid_hours": 0}
@@ -408,6 +451,16 @@ def read_latest_observation(station_id: str = "2960639") -> dict[str, Any]:
     return {"date": row[0], "value": row[1], "valid_hours": row[2]}
 
 
+def updated_history(station_id):
+    archive = updates.load(station_id, "archive") or {}
+    by_day = {row["date"]: row for row in archive.get("history", [])}
+    api = updates.load(station_id, "api") or {}
+    for row in api.get("history", []):
+        if row["complete"] and row["date"] not in by_day and row["date"] < datetime.now(STATION_TIMEZONE).date().isoformat():
+            by_day[row["date"]] = row
+    return [by_day[d] for d in sorted(by_day)]
+
+
 def read_recent_history(station_id: str = "2960639", days: int = 90) -> list[dict[str, Any]]:
     observation_db = station_paths(station_id)["observations"]
     if not observation_db.is_file():
@@ -418,13 +471,14 @@ def read_recent_history(station_id: str = "2960639", days: int = 90) -> list[dic
                FROM daily_pm25 ORDER BY local_date DESC LIMIT ?""",
             (days,),
         ).fetchall()
-    return [
-        {"date": row[0], "value": row[1], "valid_hours": row[2]}
-        for row in reversed(rows)
-    ]
+    saved = [{"date": d, "value": v, "valid_hours": n} for d, v, n in reversed(rows)]
+    return merge_recent_history(saved, {"status": "available", "history": updated_history(station_id)}, days)
 
 
 def make_historical_prediction(report: dict[str, Any]) -> dict[str, Any] | None:
+    replays = archive_replays(report)
+    if replays:
+        return replays[-1]
     examples = report.get("held_out_examples", [])
     if not examples:
         return None
@@ -532,7 +586,7 @@ def verified_facts(
             f"{abs(difference):.2f} {units} {direction} the measured daily mean."
         )
         facts["replay"] = (
-            f"The latest scored example is a historical replay for {replay['date']}. "
+            f"The latest available example is a historical replay for {replay['date']}. "
             f"{replay['model']} predicted {replay['predicted']:.2f} {units}, and the "
             f"measured mean was {replay['measured']:.2f} {units}."
         )
@@ -578,8 +632,14 @@ def merge_recent_history(
     by_date = {row["date"]: row for row in saved}
     if live.get("status") == "available":
         for row in live["history"]:
-            by_date[row["date"]] = {**row, "source": "OpenAQ API"}
-    return [by_date[key] for key in sorted(by_date)[-limit:]]
+            if row["date"] not in by_date or by_date[row["date"]]["value"] is None:
+                by_date[row["date"]] = row
+    if not by_date:
+        return []
+    end = datetime.fromisoformat(max(by_date)).date()
+    start = max(datetime.fromisoformat(min(by_date)).date(), end - timedelta(days=limit - 1))
+    days = [(start + timedelta(days=i)).isoformat() for i in range((end-start).days+1)]
+    return [by_date.get(d, {"date": d, "value": None, "valid_hours": 0}) for d in days]
 
 
 def ask_gemma(instruction, evidence, schema, token_limit):
@@ -587,12 +647,12 @@ def ask_gemma(instruction, evidence, schema, token_limit):
         session.trust_env = False
         response = session.post(OLLAMA_URL, json={
             "model": OLLAMA_MODEL, "stream": False, "format": schema,
-            "options": {"temperature": 0, "seed": 42, "num_ctx": 8192, "num_predict": token_limit},
+            "options": {"temperature": 0, "seed": 42, "num_ctx": 4096, "num_thread": 2, "num_predict": token_limit},
             "messages": [
                 {"role": "system", "content": instruction},
                 {"role": "user", "content": json.dumps(evidence, ensure_ascii=False)},
             ],
-        }, timeout=(2, 45), allow_redirects=False)
+        }, timeout=(2, 180), allow_redirects=False)
         response.raise_for_status()
         return json.loads(response.json()["message"]["content"])
 
@@ -637,7 +697,9 @@ def comparison_topic(question, history):
             return "replay", date.group()
         if re.search(r"accuracy|error|MAE|RMSE|performance|model selection", message, re.I):
             break
-        if re.search(r"measur|pollut|concentration|replay|daily mean|common date|dirtier|cleaner|air quality", message, re.I):
+        if re.search(r"latest|recent|readings?|measur|pollut|concentration|daily mean|dirtier|cleaner|air quality", message, re.I) and not re.search(r"forecast|replay", message, re.I):
+            return "measurements", None
+        if re.search(r"replay|common date", message, re.I):
             return "replay", None
         if len(mentioned_stations(message)) >= 2:
             break
@@ -651,6 +713,19 @@ def street_comparisons(station_ids, question, history):
     examples = {}
     topic, date = comparison_topic(question, history)
     interpretation = []
+    if topic == "measurements" or (date and date > HIST_END and not re.search(r"forecast|replay", question, re.I)):
+        series = {sid: {r["date"]: r for r in updated_history(sid) if r["value"] is not None}
+                  for sid in station_ids}
+        shared = set.intersection(*(set(rows) for rows in series.values()))
+        day = date or max(shared, default=None)
+        if day:
+            for sid, rows in series.items():
+                row = rows.get(day)
+                measurement = (f"{row['value']:.2f} µg/m³ from {row['valid_hours']} hours"
+                               if row else "insufficient daily coverage")
+                facts[sid] = f"{STATIONS[sid]['name']} — saved daily mean for {day}: {measurement}."
+            return facts, facts
+        topic = "replay"
     for station_id in station_ids:
         name = STATIONS[station_id]["name"]
         report = read_report(station_id) if station_status(station_id)["ready"] else None
@@ -669,7 +744,10 @@ def street_comparisons(station_ids, question, history):
             scores[name] = score
             facts[station_id] = (f"{name} — {model}, test MAE {score['mae']:.2f} µg/m³, "
                                  f"RMSE {score['rmse']:.2f} µg/m³ over {score['n']} test dates.")
-            examples[station_id] = (model, {row["target_date"]: row for row in report["held_out_examples"]})
+            rows = {row["target_date"]: row for row in report["held_out_examples"]}
+            for replay in archive_replays(report):
+                rows[replay["date"]] = {"prediction_" + model: replay["predicted"], "measured_ug_m3": replay["measured"]}
+            examples[station_id] = (model, rows)
         else:
             facts[station_id] = f"{name} — saved model evaluation unavailable."
     if topic == "live":
@@ -852,6 +930,62 @@ HEALTH_EFFECTS = (
 app = Flask(__name__)
 
 
+def refresh_all():
+    """Refresh every station independently. Run outside the HTTP request path."""
+    errors = []
+    with closing(updates.connect()) as db, requests.Session() as session:
+        # Capture all three stations before potentially slow archive backfills.
+        if OPENAQ_API_KEY:
+            for sid in STATIONS:
+                try:
+                    live = fetch_live_station_data(sid, force_refresh=True)
+                    if live["status"] == "available":
+                        with db:
+                            updates.store(db, sid, "api", live)
+                    else:
+                        errors.append((sid, live["status"]))
+                    forecast = make_live_forecast(sid, read_report(sid), live)
+                    if forecast["status"] == "forecast_available":
+                        with db:
+                            updates.store(db, sid, "forecast", forecast)
+                except Exception:
+                    app.logger.exception("Live refresh failed for %s", sid)
+                    errors.append((sid, "live"))
+        for sid, station in STATIONS.items():
+            now = datetime.now(STATION_TIMEZONE)
+            try:
+                frame = updates.refresh_archive(db, session, sid, station["sensor_id"], now)
+                report = read_report(sid)
+                # Use only features indexed by issue day. The next day's measured
+                # mean is reserved for showing the outcome after publication.
+                rows = []
+                for _, values in frame.dropna(subset=["persistence_ug_m3", TARGET]).iterrows():
+                    day = values["target_date"].date().isoformat()
+                    if day > HIST_END:
+                        rows.append({"date": day, "model": report["selection"]["model"],
+                                     "predicted": predict_station(sid, report, values.drop(TARGET)),
+                                     "measured": float(values[TARGET]), "kind": "archive_replay"})
+                with db:
+                    updates.store(db, sid, "replays", {"sha256": report.get("model_sha256"), "rows": rows})
+                print(sid, "last usable day", read_latest_observation(sid)["date"],
+                      "changed files", update_info(sid)["files_changed"], "replays", len(rows), flush=True)
+            except Exception:
+                app.logger.exception("Archive refresh failed for %s", sid)
+                check = updates.load(sid, "check") or {}
+                with db:
+                    updates.store(db, sid, "check", {"status": "error", "last_attempt": now.isoformat(),
+                                                     "last_success": check.get("last_success")})
+                errors.append((sid, "archive"))
+    return errors
+
+
+@app.cli.command("refresh")
+def refresh_command():
+    failures = refresh_all()
+    if failures:
+        raise SystemExit(f"Updates incomplete: {failures}")
+
+
 @app.get("/")
 def index():
     try:
@@ -890,6 +1024,7 @@ def index():
             report=report,
             evaluation_ready=evaluation_ready,
             latest=latest,
+            update=update_info(station_id),
             history=merge_recent_history(saved_history, live),
             monthly=monthly,
             replay=replay,
@@ -931,6 +1066,7 @@ def api_results():
         "metrics": report["metrics"],
         "monthly_test_mae": report["monthly_test_mae"],
         "latest_observation": read_latest_observation(station_id),
+        "updates": update_info(station_id),
         "historical_replay": make_historical_prediction(report),
         "live_data": live,
         "live_forecast": live_forecast,
@@ -988,6 +1124,14 @@ def api_chat():
                 f"{latest_saved['value']:.2f} µg/m³ on {latest_saved['date']}, "
                 f"based on {latest_saved['valid_hours']} measured hours."
             )
+        update = update_info(station_id)
+        if update.get("last_hour_end"):
+            facts["archive_hour"] = (
+                f"The latest archived hourly mean was {update['last_hour_mean']:.2f} µg/m³ for the hour "
+                f"ending {update['last_hour_end']}. Archive measurements are delayed. "
+                f"The file for {update['latest_file']['date']} has {update['latest_file']['valid_hours']} valid "
+                "hours. AirScope requires 18 hours for a daily mean."
+            )
         facts["pm25_definition"] = (
             "PM₂.₅ means fine particulate matter, generally particles with aerodynamic diameters "
             "of 2.5 micrometres or less. Outdoor concentrations here are expressed in micrograms per cubic metre."
@@ -1038,6 +1182,8 @@ def health():
         "ollama_available": ollama_available,
         "report_available": report_exists,
         "openaq_key_configured": bool(OPENAQ_API_KEY),
+        "scheduled": os.getenv("AIRSCOPE_SCHEDULED") == "1",
+        "updates": {sid: update_info(sid) for sid in STATIONS},
     }), 200 if report_exists else 503
 
 

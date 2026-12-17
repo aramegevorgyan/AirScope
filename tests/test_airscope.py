@@ -102,6 +102,11 @@ class Evaluation(unittest.TestCase):
 
 class Website(unittest.TestCase):
     def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        state = patch.dict(os.environ, AIRSCOPE_SNAPSHOT_DIR=folder.name)
+        state.start()
+        self.addCleanup(state.stop)
         self.client=web.app.test_client()
         self.key=patch.object(web,"OPENAQ_API_KEY","")
         self.key.start();self.addCleanup(self.key.stop)

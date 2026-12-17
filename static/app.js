@@ -129,6 +129,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question, station_id: form.dataset.stationId, history }),
       });
+      if (response.status === 429) throw new Error("Gemma is busy. Please try again in a moment.");
       const result = await response.json();
       if (!response.ok && !result.answer) throw new Error(result.error || "The assistant could not answer.");
       if (response.ok) {
@@ -161,11 +162,36 @@
   fetch("/health").then(response => response.json()).then(result => {
     const label = document.getElementById("system-status");
     if (label) {
-      const modelStatus = result.ollama_available ? "Local model ready" : "Local model offline";
-      const apiStatus = result.openaq_key_configured ? "OpenAQ key ready" : "OpenAQ key needed for live readings";
+      const modelStatus = result.ollama_available ? "Gemma ready" : "Gemma offline";
+      const apiStatus = result.openaq_key_configured ? "OpenAQ API" : "OpenAQ archive";
       label.textContent = `${modelStatus} · ${apiStatus}`;
     }
   }).catch(() => {});
+
+  // Keep a presentation tab current without resetting chat, focus or station selection.
+  async function refreshDashboard() {
+    if (document.hidden || !form) return;
+    try {
+      const response = await fetch(location.href, { cache: "no-store" });
+      if (!response.ok) return;
+      const page = new DOMParser().parseFromString(await response.text(), "text/html");
+      if (page.getElementById("chat-form")?.dataset.stationId !== form.dataset.stationId) return;
+      const chart = JSON.parse(page.getElementById("chart-data").textContent);
+      for (const selector of [".station-meta", ".live-feed-panel", ".forecast-section"]) {
+        const fresh = page.querySelector(selector);
+        if (fresh) document.querySelector(selector)?.replaceWith(fresh);
+      }
+      data.history = chart.history;
+      historyCanvas.hidden = false;
+      const drawn = drawChart(historyCanvas, data.history, "value", palette.green, "");
+      historyCanvas.hidden = !drawn;
+      document.getElementById("history-empty").hidden = drawn;
+    } catch {
+      // Leave the existing timestamp and readings intact during an interruption.
+    }
+  }
+  window.setInterval(refreshDashboard, 300000);
+  document.addEventListener("visibilitychange", refreshDashboard);
 
   stationSelect?.addEventListener("change", () => {
     const url = new URL(window.location.href);
