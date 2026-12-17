@@ -1,6 +1,20 @@
 # AirScope
 
-AirScope is a Jupyter-led PM₂.₅ forecasting study with a Flask dashboard and a local Ollama explanation service.
+**Individual machine learning project at the French University in Armenia (UFAR)**
+
+Faculty of IMA · Year 3 · Academic year 2026–2027
+
+**Student** Arame Gevorgyan &nbsp; · &nbsp; **Supervisor** Varazdat Avetisyan
+
+[Open the MVP on AWS](https://51.21.135.235/) · [Open in Google Colab](https://colab.research.google.com/drive/1WpW6nMddNU3F8nd_4choV0iU65GH6FY_) · [Download the Colab ZIP](https://github.com/aramegevorgyan/AirScope/raw/refs/heads/app/colab/AirScope_project.zip) · [Read the academic report](https://github.com/aramegevorgyan/AirScope/blob/app/docs/academic_report/ACADEMIC_REPORT.pdf)
+
+AirScope forecasts the next day’s average PM₂.₅ at three monitoring stations in Yerevan. It compares persistence, linear regression, random forest and histogram gradient boosting using time-ordered data. Gemma 3n E2B explains verified results and compares streets.
+
+**To run in Colab**, download `AirScope_project.zip` above, open the notebook, choose **Runtime → Run all** and upload the ZIP when prompted. Keep the file compressed. The default run uses the saved models. Enable `retrain` to rebuild them or `enable_gemma` for chat.
+
+The MVP shows the measurement date and coverage for each street. The public OpenAQ archive is delayed. Historical replays use past observations and are labeled separately from live forecasts. The demo link depends on the EC2 instance being online.
+
+The [academic release on the app branch](https://github.com/aramegevorgyan/AirScope/tree/app) includes all ten notebooks, fitted models, data updates and the report. The instructions below describe the earlier version on this branch.
 
 ## Run the project
 
