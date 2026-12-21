@@ -39,7 +39,7 @@ Three independent station experiments, two grids, eight candidates and three exp
 - Independently recomputed MAE, MSE, RMSE and defined R² from per-date predictions for every train/validation/historical/later station–model combination. Checked SHA-256 for the original historical report/model pairs, raw archive ZIPs, and new versioned model bundles.
 - Captured three local dashboard screenshots with Chromium. Real Ollama/Gemma 3n E2B answered the named two-street MAE request and its RMSE follow-up while Arshakunyats was the selected page.
 - JavaScript passed `node --check static/app.js`; Compose passed `docker compose config -q`. Built `airscope:ufar-academic`. Gunicorn served all station routes in an isolated temporary container. Its fitted-model predictions matched the saved replays.
-- The report was rendered with local Chromium, inspected for pagination, and checked against its numerical sources. The PDF has 43 A4 pages.
+- The report was rendered with local Chromium, inspected for pagination, and checked against its numerical sources. The December 21, 2026 submission PDF has 49 US Letter pages. All 17 required sections appear in syllabus order. Checks matched 48 internal contents links to their printed page numbers, verified return navigation, and confirmed 23 tables and 31 figures in sequence. Recomputing MAE, MSE and RMSE from 901 station–date rows reproduced all 48 non-CV model/split scores and the three validation winners.
 
 ## Where to find everything
 

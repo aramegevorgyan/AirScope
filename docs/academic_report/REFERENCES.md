@@ -1,10 +1,25 @@
 # References
 
-1. Clarity via OpenAQ. Yerevan monitoring locations and sensor metadata. [Aram](https://explore.openaq.org/locations/2960639), [Rubinyants](https://explore.openaq.org/locations/2960665), [Arshakunyats](https://explore.openaq.org/locations/2960645). Dataset attribution in the snapshot is CC0 1.0.
-2. OpenAQ. Source time intervals, measurements and archive layout. [Measurements](https://docs.openaq.org/resources/measurements) and [Open Data on AWS](https://docs.openaq.org/aws/about).
-3. Hyndman, R. J. and Athanasopoulos, G. Forecasting: Principles and Practice, third edition. Rolling-origin evaluation and point forecast accuracy. [Chapter 5](https://otexts.com/fpp3/toolbox.html).
-4. Breiman, L. (2001). Random Forests. Machine Learning 45, 5–32. [Author’s paper](https://www.stat.berkeley.edu/~breiman/randomforest2001.pdf).
-5. Friedman, J. H. (2001). Greedy function approximation: A gradient boosting machine. Annals of Statistics 29, 1189–1232. [Paper](https://doi.org/10.1214/aos/1013203451).
-6. Scikit-learn developers. [GridSearchCV](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.GridSearchCV.html), [TimeSeriesSplit](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit.html) and [permutation importance](https://scikit-learn.org/stable/modules/permutation_importance.html).
-7. Avetisyan, V. UFAR course notebook, UFAR_ML_3_Varazdat_Avetisyan.ipynb, EXAM section (cell index 398 in the supplied local version). The seven criteria and point allocations were verified directly. The report structure follows the student’s project brief.
-8. US Environmental Protection Agency. General educational context used by the website’s assistant. [Health and environmental effects of particulate matter](https://www.epa.gov/pm-pollution/health-and-environmental-effects-particulate-matter-pm).
+Avetisyan, V. (n.d.). *Algorithms and programming systems (machine learning)* [Course syllabus]. French University in Armenia. [https://docs.google.com/document/d/1CzyezFicBBHlFNHlYIwbHiEbsxnAF-sL2TN5iO2_VK8/edit](https://docs.google.com/document/d/1CzyezFicBBHlFNHlYIwbHiEbsxnAF-sL2TN5iO2_VK8/edit)
+
+Breiman, L. (2001). Random forests. *Machine Learning, 45*(1), 5–32. [https://doi.org/10.1023/A:1010933404324](https://doi.org/10.1023/A:1010933404324)
+
+Clarity. (n.d.-a). *27/3 Arshakunyats Street, Yerevan* [Data set]. OpenAQ. Retrieved December 9, 2026, from [https://explore.openaq.org/locations/2960645](https://explore.openaq.org/locations/2960645)
+
+Clarity. (n.d.-b). *27/16 Rubinyants Street, Yerevan* [Data set]. OpenAQ. Retrieved December 9, 2026, from [https://explore.openaq.org/locations/2960665](https://explore.openaq.org/locations/2960665)
+
+Clarity. (n.d.-c). *32 Aram Street, Yerevan* [Data set]. OpenAQ. Retrieved December 9, 2026, from [https://explore.openaq.org/locations/2960639](https://explore.openaq.org/locations/2960639)
+
+Friedman, J. H. (2001). Greedy function approximation: A gradient boosting machine. *The Annals of Statistics, 29*(5), 1189–1232. [https://doi.org/10.1214/aos/1013203451](https://doi.org/10.1214/aos/1013203451)
+
+Hyndman, R. J., & Athanasopoulos, G. (2021). *Forecasting: Principles and practice* (3rd ed.). OTexts. [https://otexts.com/fpp3/](https://otexts.com/fpp3/)
+
+OpenAQ. (n.d.-a). *About Open Data on AWS*. [https://docs.openaq.org/aws/about](https://docs.openaq.org/aws/about)
+
+OpenAQ. (n.d.-b). *Measurements*. [https://docs.openaq.org/resources/measurements](https://docs.openaq.org/resources/measurements)
+
+Scikit-learn developers. (n.d.-a). *GridSearchCV*. [https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.GridSearchCV.html](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.GridSearchCV.html)
+
+Scikit-learn developers. (n.d.-b). *Permutation feature importance*. [https://scikit-learn.org/stable/modules/permutation_importance.html](https://scikit-learn.org/stable/modules/permutation_importance.html)
+
+U.S. Environmental Protection Agency. (2026, December 17). *Health and environmental effects of particulate matter (PM)*. [https://www.epa.gov/pm-pollution/health-and-environmental-effects-particulate-matter-pm](https://www.epa.gov/pm-pollution/health-and-environmental-effects-particulate-matter-pm)

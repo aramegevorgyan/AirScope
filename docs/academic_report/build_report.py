@@ -101,7 +101,20 @@ def build():
     fi=pd.concat([table("eda_figures"),table("evaluation_figures")],ignore_index=True)
     figures=fi.set_index("figure")
     def chart(code):
-        return image(code,figures.loc[code,"interpretation"])
+        description=figures.loc[code,"interpretation"].replace("persistence_ug_m3","the cutoff mean")
+        if code.endswith("_monthly_cost"):
+            name=code.split("_")[0]
+            monthly=table("monthly_errors").query("street == @name")
+            worst=monthly.nlargest(1,"mae").iloc[0]
+            days="date" if worst.n==1 else "dates"
+            description=(f"The largest monthly MAE was {worst.mae:.2f} µg/m³ in {worst.month} "
+                         f"on {worst.n} scored {days}. The sample ranges from {monthly.n.min()} to "
+                         f"{monthly.n.max()} dates per month, so monthly differences may reflect coverage.")
+        if code=="Arshakunyats_performance":
+            description="Persistence had the lowest validation and test MAE at Arshakunyats. The learned models struggled on peak days."
+        description=description.replace("Unequal coverage limits seasonal interpretation; cyclical calendar terms can capture periodic associations.","Calendar patterns depend on coverage.")
+        description=description.replace("for Random forest","for the random forest").replace("selects Linear","selects linear").replace("selects Random","selects random").replace("belongs to Random","belongs to the random")
+        return image(code,description)
     extra=[("pipeline","Raw-to-evaluation workflow","Graphviz","Arrows follow dependencies and target availability."),
            ("architecture","Application and inference services","Graphviz","Flask routes station requests to saved artifacts or Ollama.")]
     for sid,st in ((2960639,"Aram"),(2960665,"Rubinyants"),(2960645,"Arshakunyats")):
@@ -141,95 +154,219 @@ def build():
         pages.append((title,content))
     def block(frame,cols):
         return markdown(frame[cols])
-    add("AirScope", "**Explainable next-day PM₂.₅ forecasting in Yerevan**\n\n"+credit+
-        "\n\n"+resources+"\n\n### Abstract\n\n"+project+
-        "\n\nWe compared four methods using three expanding training folds and a separate chronological validation period. "
-        "Validation MAE selected linear regression at Aram, random forest at Rubinyants and persistence at Arshakunyats. "
-        "Their mean absolute errors on the original test dates were 3.76, 3.28 and 10.85 µg/m³, respectively. "
-        "Only the Rubinyants forest improved on persistence in the historical test. "
-        "The later evaluation had just seven eligible station-date observations, too few to establish a reliable ranking."
-        "\n\n### Reproduce the study\n\nDownload the Colab ZIP above, open Google Colab, choose **Runtime → Run all** and upload the compressed file when prompted. "
-        "Enable **retrain** to repeat the study. The default run displays the saved results.")
+    add("AirScope: Explainable Next-Day PM₂.₅ Forecasting in Yerevan",
+        "Arame Gevorgyan\n\nFaculty of IMA, French University in Armenia\n\n"
+        "Algorithms and Programming Systems (Machine Learning)\n\n"
+        "Varazdat Avetisyan\n\nDecember 21, 2026")
+    add("Abstract",
+        "Can recent particulate matter measurements improve next-day forecasts over simply repeating the latest available mean? "
+        "AirScope compares four forecasting methods at three Clarity stations in Yerevan using hourly observations from OpenAQ. "
+        "The historical experiment reconstructs a 23:00 local forecast using at least 17 hours observed through 22:00. "
+        "The next day qualifies for evaluation if at least 18 hours are measured. "
+        "Three expanding training folds guided tuning of random forest and histogram gradient boosting. "
+        "These models competed with linear regression and persistence on a separate chronological validation block. "
+        "The lowest validation mean absolute error selected linear regression at Aram, random forest at Rubinyants and persistence at Arshakunyats. "
+        "On 28, 46 and 45 historical test dates, respectively, the selected methods recorded mean absolute errors of 3.76, 3.28 and 10.85 µg/m³. "
+        "Only the Rubinyants forest improved on persistence, by 0.11 µg/m³. "
+        "Seven further station–date pairs qualified in a later evaluation. This small sample and incomplete sensor coverage limit conclusions about future performance. "
+        "The results support retaining a station-specific baseline and reporting how often a forecast can be evaluated.")
     add("Contents","")
-    add("1. Introduction",project+"\n\nA street-level average is useful because it can be paired with a named instrument and a subsequent outcome. A model can therefore be challenged with a concrete question: how far was its estimate from the measured mean on each eligible date? A citywide label would pool different instruments and could hide local failures.\n\nThe forecasting study, the dashboard and the explanatory assistant have different roles. The study determines which method to use. The dashboard serves its saved evidence. Gemma helps a user interpret a result or a comparison. Measurement, prediction and explanation remain traceable to different sources.\n\n"+image("pipeline","The daily target is constructed before chronological evaluation; actual availability at issue time is a separate operational constraint."))
-    add("2. Problem statement and 3. Objectives","Let t denote the local issue date. The task is to estimate the observed daily mean on date t+1, in µg/m³, for the same station. Forecast eligibility depends on coverage at issue time; evaluation eligibility also requires a later measured outcome. No region-wide exposure or individual health outcome is modeled.\n\n**Objectives.** Establish source identity and coverage, construct issue-time features, compare four methods against persistence, select and explain a station-specific winner, and reproduce the experiment from local files. The website must distinguish live and historical states.\n\n**Success criteria.** Every training label must finish before the next validation forecast cutoff. Each method in a station comparison must use the same dates. An improvement must be quantified against a named baseline on a named split. A missing target cannot become a synthetic observation.\n\n"+image("architecture","The fitted forecasting estimator is independent of the local explanation service."))
-    add("4. Data sources","Clarity supplied PM₂.₅ records distributed by OpenAQ. The original archive was the source for the fixed historical comparison. The new raw ZIP mirrors preserve daily CSV.gz members and their source names independently of derived databases. All analyses identify both location and sensor; a street label alone is insufficient provenance.\n\n"+block(desc,["street","location_id","sensor_id","first_hour","last_hour"])+
-        "\n\nThe displayed first and last hours describe the historical extraction window. Later source files were kept under a separate evaluation protocol. Authenticated v3 can supply precomputed hourly values. Those values and archive source records involve different aggregation stages. The two paths have separate modes and are not silently pooled.\n\nThe public archive supplies measurement periods. A recorded interval end is evidence about when pollution was measured. Actual arrival time in the API is unavailable for retrospective records. The live path therefore uses a timestamped snapshot received before issue.")
-    add("5. Dataset description","The raw unit of observation is one source record for a pollutant stream. A model example is an issue-date/target-date pair. Multiple source readings can form a single hourly mean, multiple hours can form one daily outcome, and a qualifying daily target can still be ineligible if the previous day lacks the partial-day input.\n\n"+block(q,["street","matched_rows","valid_hours","complete_days","incomplete_days","zero_days"])+
-        "\n\n**Observed source examples.** These are actual archive rows. Offset-bearing timestamps are converted to the same local calendar before aggregation.\n\n"+block(table("source_samples").groupby("street").head(1),["street","timestamp","units","value"])+
+    add("1. Introduction",project+"\n\nThis individual Year 3 study follows the course project criteria (Avetisyan, n.d.). The station-level design pairs each forecast with one instrument’s next-day measurement. A citywide average could hide large local misses.\n\nFigure 1 shows how observations become scored examples. The dashboard presents saved results, and Gemma explains them without creating measurements or predictions.\n\n"+image("pipeline","An archived interval tells us when the instrument measured pollution. Only a saved response can establish when the data reached the application."))
+    add("2. Problem statement","Let t denote the local issue date. The task is to estimate the observed daily mean on date t+1, in µg/m³, for the same station. Forecast eligibility depends on coverage at issue time; evaluation eligibility also requires a later measured outcome. No region-wide exposure or individual health outcome is modeled.")
+    add("3. Objectives","Establish source identity and coverage, construct issue-time features, compare four methods against persistence, select and explain a station-specific winner, and reproduce the experiment from local files. The website must distinguish live and historical states.\n\n**Success criteria.** Every training label must finish before the next validation forecast cutoff. Each method in a station comparison must use the same dates. An improvement must be quantified against a named baseline on a named split. A missing target cannot become a synthetic observation.\n\n"+image("architecture","Figure 2 separates the forecasting service from the local explanation service."))
+    add("4. Data sources","Clarity (n.d.-a, n.d.-b, n.d.-c) supplied the PM₂.₅ records for 27/3 Arshakunyats Street, 27/16 Rubinyants Street and 32 Aram Street. OpenAQ distributes these measurements under parameter ID 2. The station metadata record a CC0 1.0 license (OpenAQ, n.d.-a, n.d.-b). The archive contains compressed daily files. AirScope preserves their original names and checksums for each station archive.\n\n"+block(desc,["street","location_id","sensor_id","first_hour","last_hour"])+
+        "\n\nTable 1 reports the first and last measured hours in Yerevan time. The calendar starts two days before the first readings on July 31, 2024. Later source files were kept under a separate evaluation protocol. Authenticated v3 can supply precomputed hourly values. Those values and archive source records involve different aggregation stages. The two paths have separate modes and are not silently pooled.\n\nThe public archive supplies measurement periods. A recorded interval end is evidence about when pollution was measured. Actual arrival time in the API is unavailable for retrospective records. The live path therefore uses a timestamped snapshot received before issue.")
+    add("5. Dataset description","From July 29, 2024, through November 28, 2026, each instrument had 20,472 possible hourly intervals over 853 days. Hourly coverage ranged from 70.4% to 70.6%. Table 2 separates qualifying days (at least 18 hours), partial days (1–17 hours) and empty days. A model example is an issue-date/target-date pair. Multiple source readings can form a single hourly mean, multiple hours can form one daily outcome, and a qualifying daily target can still be ineligible if the previous day lacks the partial-day input.\n\n"+block(q,["street","matched_rows","valid_hours","complete_days","incomplete_days","zero_days"])+
+        "\n\nTable 3 shows one source row from each instrument. Offset-bearing timestamps are converted to the same local calendar before aggregation.\n\n"+block(table("source_samples").groupby("street").head(1),["street","timestamp","units","value"])+
         "\n\nTemporal fields identify the hour, issue day and target day. Categorical fields identify sensor, station and split. Numerical fields describe concentrations, coverage and encoded calendar phase. All SQL columns, declared types and table dimensions appear in the machine-readable data dictionary.")
     add("6. Data preprocessing","Read a source timestamp as offset-aware and reject invalid timestamps. Group strictly within the instrument and unit. Parse finite concentrations, reject negative values and collapse identical timestamp/value records. If valid values disagree at one timestamp, exclude that timestamp. A conflict provides no defensible value to retain. Equal-valued readings at different times remain distinct.\n\n"+block(q,["street","invalid_timestamps","wrong_units","negative","nonfinite","exact_duplicates","conflict_rows","retained_records"])+
-        "\n\nThe historical extraction has no detected violations in these fields among matched sensor records. Its principal defect is incomplete coverage. A threshold flags unusual levels for inspection, with valid high values retained. Hourly coverage is aggregated before daily averages so densely sampled hours have equal weight. An interval ending exactly at midnight belongs to the previous day.\n\nFilling a target would turn an assumption into the grading reference. Retain missing targets and exclude them from scoring. Median imputation of optional model inputs occurs inside the training pipeline; missingness indicators retain evidence of gaps. Histogram boosting handles missing inputs internally.")
+        "\n\nTable 4 shows no invalid or conflicting records among the matched rows. Incomplete coverage was the main data quality problem. A threshold flags unusual levels for inspection, with valid high values retained. Hourly coverage is aggregated before daily averages so densely sampled hours have equal weight. An interval ending exactly at midnight belongs to the previous day.\n\nFilling a target would turn an assumption into the grading reference. Retain missing targets and exclude them from scoring. Median imputation of optional model inputs occurs inside the training pipeline; missingness indicators retain evidence of gaps. Histogram boosting handles missing inputs internally.")
     add("6.1 Feature construction",block(feature,["name","definition","availability"])+
-        "\n\nThe full dictionary adds source, purpose and limitations. Calendar terms require no external forecast. Fitting separate stations eliminates the need to encode station labels. No distance-based algorithm or coefficient penalty is used, so standardization is unnecessary here. Linear coefficients must be read in their original units.\n\nSeven-day extrema, dispersion and change can encode episode dynamics but are sensitive to sparse windows and correlated with the weekly mean. The confirmatory comparison retains the ten prespecified predictors. A separately labeled training-fold sensitivity comparison addresses extra rolling features without changing the frozen selection rule.")
+        "\n\nThe issue-day mean in Table 5 supplies the persistence baseline. The seven-day mean requires at least three qualifying days. Calendar terms require no external forecast. Fitting separate stations eliminates the need to encode station labels. No distance-based algorithm or coefficient penalty is used, so standardization is unnecessary here. Linear coefficients must be read in their original units.\n\nSeven-day extrema, dispersion and change can encode episode dynamics but are sensitive to sparse windows and correlated with the weekly mean. The main comparison retains the ten prespecified predictors. A separately labeled training-fold sensitivity comparison addresses extra rolling features without changing the frozen selection rule.")
     add("7. Exploratory data analysis",block(desc,["street","n","mean","median","std","q1","q3","skew","tukey_flags"])+
-        "\n\n"+chart("shared_dates")+"\n\nA joint-date comparison controls the calendar support; the marginal descriptive table uses each street’s own qualifying days. Both summaries are informative but answer different questions. A station’s pollution variability is distinct from its model accuracy.")
+        "\n\n"+chart("shared_dates")+"\n\nFigure 3 compares the same dates across streets. Table 7 uses each street’s own qualifying days. Both summaries are informative but answer different questions. A station’s pollution variability is distinct from its model accuracy.")
     for street in sel.street:
         row=desc[desc.street==street].iloc[0]
         add(f"7.1 {street} · concentration and coverage",chart(street+"_distribution")+"\n\n"+chart(street+"_coverage")+
             f"\n\nThe sample variance is {row.variance:.2f} (µg/m³)², the interquartile range is {row.iqr:.2f} µg/m³ and the full observed range is {row.minimum:.2f}–{row.maximum:.2f} µg/m³. These statistics concern qualifying daily means.")
         add(f"7.2 {street} · temporal structure",chart(street+"_calendar")+"\n\n"+chart(street+"_correlations")+
-            "\n\nThe weekday profile groups measured daily means; the hour profile groups measured hourly bins. A change in which dates had coverage can change both. Spearman correlations in the companion table measure monotone rather than strictly linear association.")
+            "\n\nCoverage varies across dates and can affect both profiles.")
     mathparts=source("MATHEMATICAL_FOUNDATIONS").split("\n## ")[1:]
-    add("8. Machine-learning methodology","## "+mathparts[0]+"\n\n## "+mathparts[1])
-    add("8.1 Model families","## "+mathparts[2]+"\n\n## "+mathparts[3])
-    add("8.2 Boosting and generalization","## "+mathparts[4]+"\n\n## "+mathparts[5])
-    add("9. Model development","The original four-method comparison is preserved. The revised experiment permits independent tuning of both tree families while including the inexpensive persistence and OLS alternatives at final validation. Complexity is justified only by predictive performance. Negative predictions from learned regressors are floored at zero at scoring and inference.\n\n"+block(periods[periods.split!="later"],["street","split","n","first","last","features"])+
-        "\n\nAram uses fixed calendar boundaries. For the additional streets the original chronological sample boundaries are near 70% and 85% of eligible rows. The study preserves these assignments for a paired historical comparison. Dates immediately affected by unfinished labels are purged. Unequal coverage determines actual scored counts.")
-    add("9.1 Hyperparameter search","## "+mathparts[6]+"\n\n"+source("PROTOCOL").split("\n\n",1)[1]+"\n\nThe random forest explores depth, leaf sample size and available-feature fraction at 200 trees. Boosting explores learning rate, leaf count and L2 at 150 iterations. A small grid is adequate for demonstrating fold sensitivity on a few hundred examples. More candidates increase compute and selection uncertainty.")
+    add("8. Machine Learning Methodology","The evaluation follows rolling-origin forecasting principles (Hyndman & Athanasopoulos, 2021). The numerical examples in this section illustrate the calculations. They use hypothetical observations.\n\n## "+mathparts[0])
+    add("8.1 Chronological Validation",mathparts[1].split("\n\n",1)[1]+"\n\nThe model sees the calendar date and observations from earlier intervals. It cannot use the realized next-day weather, the complete issue-day mean or a target whose measurement window has yet to close. The same restrictions apply to all four candidates.")
+    add("8.1 Model families","Ordinary least squares (OLS) estimates a single additive relationship. A random forest averages predictions from many randomized trees (Breiman, 2001).\n\n## "+mathparts[2]+"\n\n## "+mathparts[3])
+    add("8.2 Boosting and generalization","Gradient boosting builds an ensemble by fitting successive corrections to a loss function (Friedman, 2001).\n\n## "+mathparts[4]+"\n\n## "+mathparts[5])
+    add("9. Model development","The four methods use the same dates within each station. Cross-validation (CV) takes place inside training. The revised experiment permits independent tuning of both tree families while including the inexpensive persistence and OLS alternatives at final validation. Complexity is justified only by predictive performance. Negative predictions from learned regressors are floored at zero at scoring and inference.\n\n"+block(periods[periods.split!="later"],["street","split","n","first","last","features"])+
+        "\n\nTable 8 uses fixed calendar boundaries for Aram. For the additional streets the original chronological sample boundaries are near 70% and 85% of eligible rows. The study preserves these assignments for a paired historical comparison. Dates immediately affected by unfinished labels are purged. Unequal coverage determines actual scored counts.")
+    add("9.1 Hyperparameter search",
+        "Tree depth, leaf size and learning rate are hyperparameters set before a fit. GridSearchCV evaluates each combination on the same expanding folds (Scikit-learn developers, n.d.-a). Each fold has equal weight in the mean absolute error (MAE). The implementation maximizes negative MAE, so the reported errors reverse its sign.\n\n"
+        "The forest uses 200 trees. The search crosses depths of 3 and 5, minimum leaf sizes of 2 and 8, and feature fractions of 0.5 and 1.0. Histogram boosting uses 150 iterations, a minimum of 15 samples per leaf and no early stopping. The search crosses learning rates of 0.03 and 0.05, leaf limits of 7 and 15, and L2 penalties of 0 and 1. Each family therefore requires 8 configurations × 3 folds, or 24 fits per station. The random seed is 42.\n\n"
+        "The best configuration in each family is fitted on the training block. Persistence and OLS enter validation without tuning. The lowest validation MAE determines the station winner, with ties resolved in favor of the earlier, simpler candidate. The fitted winner stays fixed for both test periods. Neither test block enters tuning, imputation or selection.")
     add("9.2 Validation chronology",block(folds,["street","fold","train_last","score_first","score_last","train_n","score_n"])+
-        "\n\nThe training sample count increases from fold to fold. Calendar durations vary because only qualified rows enter. The exact label-end timestamps and first issue timestamps are retained in folds.csv and checked in the test suite.\n\nA training-fold MAE describes a succession of smaller training sets. Validation MAE evaluates the complete training-period fit on a later block. A model can win the internal search yet lose validation to persistence. The procedure uses separate decisions for tuning a family and selecting an operational method.")
+        "\n\nTable 9 shows how the training sample grows across folds. Calendar durations vary because only qualified rows enter. The exact label-end timestamps and first issue timestamps are retained in folds.csv and checked in the test suite.\n\nA training-fold MAE describes a succession of smaller training sets. Validation MAE evaluates the complete training-period fit on a later block. A model can win the internal search yet lose validation to persistence. The procedure uses separate decisions for tuning a family and selecting an operational method.")
+    def settings(row):
+        from ast import literal_eval
+        values=literal_eval(row.settings)
+        labels={"l2_regularization":"L2 penalty","learning_rate":"learning rate","max_leaf_nodes":"maximum leaves",
+                "max_depth":"maximum depth","max_features":"feature fraction","min_samples_leaf":"minimum leaf size"}
+        return f"**{row.model}.** "+", ".join(f"{labels[k]} {v}" for k,v in values.items())+"."
     for street in sel.street:
         g=gridbest[gridbest.street==street]
         add(f"9.3 {street} · Grid Search results",chart(street+"_search")+"\n\n"+block(g,["model","CV MAE","SD","CV RMSE","CV R²"])+
-            "\n\n"+"\n\n".join(f"**{r.model}.** {r.settings}" for r in g.itertuples())+
+            "\n\n"+"\n\n".join(settings(r) for r in g.itertuples())+
             "\n\nEach point averages three later fold blocks. Training-fold spread can exceed differences between adjacent configurations. The full CSV includes the split-specific scores, fit times, mean and standard deviation for every candidate.")
-    add("10. Model evaluation","## "+mathparts[7].split("\n\nPermutation importance")[0]+"\n\nErrors have different units: MSE carries squared units while RMSE and MAE can be compared directly to a concentration. R² measures a relative fit and should not be averaged across different station samples without explaining the weights. Inspect signed residuals for systematic under- or overprediction.")
+    add("10. Model evaluation","Mean absolute error measures typical error magnitude in concentration units. Root mean squared error (RMSE) gives greater weight to large misses (Hyndman & Athanasopoulos, 2021). The example below uses hypothetical values.\n\n## "+mathparts[7].split("\n\nPermutation importance")[0]+"\n\nErrors have different units: MSE carries squared units while RMSE and MAE can be compared directly to a concentration. R² measures a relative fit and should not be averaged across different station samples without explaining the weights. Inspect signed residuals for systematic under- or overprediction.")
     for street in sel.street:
-        a=sc.query("street==@street and split=='test'")
-        add(f"10.1 {street} · dated residuals",chart(street+"_errors")+"\n\n"+chart(street+"_performance")+"\n\n"+block(a,["model","n","mae","mse","rmse","r2"])+
-            "\n\nA scatter point below the equality line indicates a forecast below its associated observation. The time series preserves gaps so a line does not imply daily observations across a long outage.")
+        a=sc.query("street==@street and split=='test'").copy()
+        a["valid_mae"]=a.model.map(sc.query("street==@street and split=='validation'").set_index("model").mae)
+        add(f"10.1 {street} · dated residuals",chart(street+"_errors")+"\n\n"+block(a,["model","valid_mae","n","mae","mse","rmse","r2"])+
+            "\n\nOnly the validation MAE column determines selection. All other columns describe the historical test. MSE uses squared concentration units. A point below the equality line indicates underprediction.")
     add("11. Model comparison",block(comparison,["street","model","old_mae","new_mae","old_rmse","new_rmse"])+
-        "\n\nThe historical column comes from the originally saved reports. The current column uses the same dates per station and the newly selected parameterization for each family. Changes are descriptive because the historical test sets were inspected before this revision. No historical test score entered the grid or validation selection. All 12 comparisons, including losing models, are retained.")
-    add("11.1 Paired evidence for the baseline","The sum of per-date absolute error differences isolates the days behind the original method’s advantage or loss. A positive difference means the original validation winner had a larger absolute error than persistence.\n\n"+
+        "\n\nTable 16 compares the original and revised models on identical dates within each station. The old columns report the saved results. The new columns use the revised settings. Changes are descriptive because the historical test sets were inspected before this revision. No historical test score entered the grid or validation selection. All 12 comparisons, including losing models, are retained.")
+    add("11.1 Paired evidence for the baseline","The sum of per-date absolute error differences isolates the days behind the original method’s advantage or loss. In Table 17, a positive difference means the original validation winner had a larger absolute error than persistence.\n\n"+
         block(cases[cases["case"]=="largest original disadvantage"],["street","date","measured","original_forecast","persistence","original_minus_baseline_abs_error","sum_original_minus_baseline"])+
         "\n\nAt Aram the excess loss was spread across dates. On its highest observed historical test day the original boosting model actually reduced the baseline error. At Arshakunyats the original forest substantially underestimated the 2 February 2026 peak. One date accounts for over half of its cumulative excess error. A forest averages leaf values; rare high outcomes can be damped. This mechanism is consistent with the forecasts, but neither a local pollution source nor a particular weather event is established.")
+    for street in sel.street:
+        add(f"11.2 {street} · Performance and Cost",chart(street+"_performance")+"\n\n"+chart(street+"_monthly_cost"))
     add("12. Best model selection",block(sel,["street","selected","train_mae","cv_mae","valid_mae","historical_mae","persistence_mae"])+
-        "\n\nAram’s linear model was chosen on validation although its historical test MAE is worse than persistence. Rubinyants’ forest retains a small historical MAE advantage over persistence; read that difference against only 46 eligible dates. Arshakunyats’ more complex candidates failed to beat persistence on the selection block, so the deployed archive method simply repeats the observed cutoff mean.\n\nComputation is a secondary consideration. Persistence requires one number, OLS one matrix–vector calculation, and tree ensembles multiple traversals. Selection remained entirely metric-based. CV values shown here average the selected configuration’s training-fold errors; for tuned configurations those folds participated in parameter selection.")
+        "\n\nTable 18 shows why the Aram linear model was selected even though its historical test MAE is worse than persistence. Rubinyants’ forest retains a small historical MAE advantage over persistence; read that difference against only 46 eligible dates. Arshakunyats’ more complex candidates failed to beat persistence on the selection block, so the deployed archive method simply repeats the observed cutoff mean.\n\nComputation is a secondary consideration. Persistence requires one number, OLS one matrix–vector calculation, and tree ensembles multiple traversals. Selection remained entirely metric-based. CV values shown here average the selected configuration’s training-fold errors; for tuned configurations those folds participated in parameter selection.")
     add("12.1 Reserved later evaluation",block(sc[sc.split=="later"],["street","model","n","mae","rmse","r2"])+
-        "\n\nThese dates come after the original archive endpoint. The predeclared coverage rule sharply reduces their number. A single Arshakunyats example yields an absolute error but no meaningful R². The large errors challenge extrapolation from the earlier test results. They cannot identify which method will win over a future season.")
+        "\n\nThe evaluation in Table 19 reserved November 29 through December 8, 2026. These dates follow the original archive endpoint. The predeclared coverage rule sharply reduces their number. A single Arshakunyats example yields an absolute error but no meaningful R². The large errors challenge extrapolation from the earlier test results. They cannot identify which method will win over a future season.")
+    add("13. Model Interpretation",
+        "Each station requires a different explanation. A linear coefficient describes a conditional change in a prediction. Permutation importance estimates how much a fitted model relies on an input. Persistence can be explained directly from the cutoff measurement.\n\n"
+        "For the two tree models, the analysis shuffles each predictor eight times on validation rows and records the average increase in MAE (Scikit-learn developers, n.d.-b). Correlated inputs can substitute for one another. A shuffled combination may also be rare in the real data. These scores describe prediction behavior and cannot identify a pollution source.\n\n"
+        "Tables 20–22 show the four largest absolute OLS coefficients on their original scales. A one-unit change has a different meaning for a concentration, an hour count and a calendar indicator. Magnitudes across these scales cannot establish a universal feature ranking. The forest and boosting charts serve as comparisons where another method won.")
+    aram=weights.query("street=='Aram' and model=='Linear regression'").set_index("feature").value
+    rub=perm.query("street=='Rubinyants' and model=='Random forest' and feature=='persistence_ug_m3'").iloc[0]
+    peak=preds.query("street=='Arshakunyats' and split=='test'").nlargest(1,"measured_ug_m3").iloc[0]
+    interpretations={
+        "Aram":f"With the other inputs fixed, a 10 µg/m³ rise in the cutoff mean increases the linear estimate by {10*aram.persistence_ug_m3:.2f} µg/m³ before the zero floor. A 10 µg/m³ rise in the preceding day’s mean changes it by {10*aram.pm25_lag_1d:.2f} µg/m³. The negative lag coefficient is conditional on the current mean and correlated history. The adjustment lost to persistence by 0.65 µg/m³ on historical test MAE.",
+        "Rubinyants":f"Shuffling the cutoff mean increased the selected forest’s validation MAE by {rub.mae_increase:.2f} µg/m³ on average (SD = {rub.sd:.2f}). The forest therefore relies heavily on the same information used by persistence. Its historical advantage of 0.11 µg/m³ over persistence measures the much smaller gain from using the fitted ensemble on 46 test dates.",
+        "Arshakunyats":f"Persistence copies the cutoff mean without fitting weights. On {peak.target_date}, it predicted {peak.prediction_Persistence:.2f} µg/m³ against a measured {peak.measured_ug_m3:.2f} µg/m³, an underestimate of {peak.measured_ug_m3-peak.prediction_Persistence:.2f} µg/m³. The rule follows the latest level but cannot anticipate a sudden increase. Its historical RMSE of 20.92 µg/m³ reflects the influence of large misses."}
     for street in sel.street:
         w=weights.query("street==@street and model=='Linear regression'").copy()
         w["magnitude"]=w.value.abs()
-        add(f"13. {street} · interpretation",chart(street+"_importance")+"\n\n"+chart(street+"_monthly_cost")+"\n\nLargest absolute OLS coefficients on their original feature scales\n\n"+block(w.nlargest(4,"magnitude"),["feature","value"])+
-            "\n\nImpurity weights and missingness-indicator coefficients appear in model_weights.csv. The permutation score uses later validation examples. Neither a large coefficient nor a large permutation effect identifies the emissions source.")
-    add("13.1 System architecture and assistant","The Flask controller resolves a whitelisted station ID to its report, estimator and observations. The station ID and sensor identity are checked when loading current results and making a live prediction. A shared calendar feature function serves the research and live paths.\n\nOn AWS EC2, Nginx serves the Flask dashboard over HTTPS. A separate updater checks OpenAQ hourly and stores observations in SQLite. Gemma 3n E2B runs through a private Ollama service. AirScope supplies station-specific evidence and checks generated answers. The dashboard remains available if the assistant is offline.\n\n"+
+        winner=sel.set_index("street").loc[street,"selected"]
+        add(f"13.1 {street} · {winner}",interpretations[street]+"\n\n"+block(w.nlargest(4,"magnitude"),["feature","value"])+
+            "\n\n"+chart(street+"_importance"))
+    add("13.1 System architecture and assistant","The Flask controller resolves a whitelisted station ID to its report, estimator and observations. The station ID and sensor identity are checked when loading current results and making a live prediction. A shared calendar feature function serves the research and live paths.\n\nOn AWS EC2, Nginx serves the Flask dashboard over HTTPS. A separate updater checks OpenAQ hourly and stores observations in SQLite. Gemma 3n E2B runs through a private Ollama service. AirScope supplies station-specific evidence and checks generated answers. The dashboard remains available if the assistant is offline. General educational material on particulates comes from the U.S. Environmental Protection Agency (2026). Station forecasts cannot determine individual health effects.\n\n"+
         (image("site-2960639","Local dashboard capture for Aram Street. Historical comparisons remain available without an API key.") if (FIG/"site-2960639.png").exists() else image("architecture","Web, forecasting and explanation components.")))
-    add("14. Conclusions","A chronological evaluation changes the question from how closely a model fits observed history to how well it estimates a later covered date. In this sample, forecasts from the selected Aram linear model were less accurate on original test MAE than persistence. The Rubinyants forest had a small advantage. At Arshakunyats, persistence was the validation-selected method. These outcomes support station-specific comparison and routine reporting of negative results.\n\nThe data audit reconstructed hourly and daily coverage before selecting examples. It found substantial incomplete-day losses despite a continuous extraction calendar. An apparent abundance of raw readings did not imply a large independent test set. The application communicates the model, observation, date and historical evaluation separately.\n\n"+block(sel,["street","original","original_mae","selected","historical_mae","later_n","later_mae"]))
-    add("15. Limitations",source("LIMITATIONS").split("\n\n",1)[1])
+    add("14. Conclusions","A chronological evaluation changes the question from how closely a model fits observed history to how well it estimates a later covered date. In this sample, forecasts from the selected Aram linear model were less accurate on original test MAE than persistence. The Rubinyants forest had a small advantage. At Arshakunyats, persistence was the validation-selected method. These outcomes support station-specific comparison and routine reporting of negative results.\n\nTable 23 compares the original winners with the revised selections. The data audit reconstructed hourly and daily coverage before selecting examples. It found substantial incomplete-day losses despite a continuous extraction calendar. An apparent abundance of raw readings did not imply a large independent test set. The application communicates the model, observation, date and historical evaluation separately.\n\n"+block(sel,["street","original","original_mae","selected","historical_mae","later_n","later_mae"]))
+    add("15. Limitations",source("LIMITATIONS").split("\n\n",1)[1].split("\n\nOpenAQ explains")[0]+"\n\nOpenAQ (n.d.-a) may revise archive files after publication. Checksums identify the versions used here.")
     add("16. Future work","The first priority is a prospective archive: collect each station response before cutoff, log the forecast with its model version, and score it once a quality-qualified outcome arrives. Keep unsuccessful forecast attempts so coverage can be measured jointly with accuracy.\n\nNext pre-register a longer later evaluation window before choosing any new model. Report the count of eligible forecasts, the fraction of attempted forecasts, both error metrics and paired date-level differences relative to persistence. A longer sample could support season-specific reliability or a calibrated interval with a distinct calibration block.\n\nFinally test archived weather forecasts with provider issue timestamps. Compare the same station/date rows with and without meteorological features. Evaluate additional rolling dispersion and trend features using the same purged training folds before future lock-in. A pooled model with station indicators is another candidate, provided training and validation preserve time across stations.\n\nThe deployed updater checks the delayed archive hourly. A prospective study should monitor missed issue times, API delays, sensor outages and forecast accuracy across seasons.")
     add("17. References",source("REFERENCES").split("\n\n",1)[1])
-    add("Appendix A · Reproducibility",source("REPRODUCIBILITY").split("To start the local site")[0].split("\n\n",1)[1]+
-        "\n\nThe AWS MVP runs the web app, updater and private Ollama service in Docker. Notebook 10 optionally refreshes the dashboard separately from the experiment. Colab runs in a temporary session.")
-    add("Appendix B · Evidence directory","The study can be audited from per-date records rather than rounded slides. Start with selection.csv, find the selected station and split in predictions.csv, and recalculate absolute and squared differences from measured_ug_m3. Compare those values with scores.csv. Follow folds.csv back to forecast_features for the chronology.\n\n"+
+    add("Appendix A · Reproducibility",resources+"\n\nThe demonstration requires a running EC2 instance. To reproduce the study in Colab, download the ZIP, open the notebook, choose **Runtime → Run all** and upload the ZIP unchanged. Enable **retrain** for the full experiment. The default shows saved results.\n\n"+source("REPRODUCIBILITY").split("Keep source set")[0].split("\n\n",1)[1]+
+        "\nUse archive mode in main.ipynb. The controller runs notebooks 01–09 in fresh kernels. Set refresh_data=True to rebuild the Aram database. The other two streets use their own archive files. Notebook 08 selects each winner before later scoring. Notebook 09 exports tables and plots. Model training uses seed 42 and one worker. Ollama is optional for the analysis.\n\n"
+        "Run `python docs/academic_report/build_report.py --pdf` after the exports to typeset the report with Chromium and Poppler’s pdfinfo. The EC2 web app, updater and private Ollama service run separately in Docker.")
+    add("Appendix B · Evidence directory","Arame Gevorgyan · 202405007 · UFAR IMA Year 3 · 2026–2027\n\nThe per-date records allow an independent audit. Start with selection.csv, find the selected station and split in predictions.csv, and recalculate absolute and squared differences from measured_ug_m3. Compare those values with scores.csv. Follow folds.csv back to forecast_features for the chronology.\n\n"+
         "\n".join("- "+f.name for f in sorted(TABLES.glob("*.csv")))+"\n\nThe full figure index, feature dictionary, mathematical worked examples and 48 oral-defense questions accompany this report. Original snapshots and raw archives have separate identities.")
     sensitivity = table("feature_sensitivity").groupby(["street","variant"]).mae.mean().unstack()
     sensitivity["extended minus original"] = sensitivity["extra rolling and trend"] - sensitivity["original"]
-    pages.insert(8, ("6.2 Training-fold feature sensitivity",
-        "The experiment held OLS, date assignments, imputation policy and outcome constant. The extended version adds the standard deviation, minimum and maximum of qualified daily means in the preceding seven calendar days (at least three measured days), and the change from two days ago to yesterday. These quantities can be computed before issue time.\n\n"
+    pages.insert(next(i for i, (title, _) in enumerate(pages) if title.startswith("7. ")), ("6.2 Training-fold feature sensitivity",
+        "The experiment used ordinary least squares (OLS) and kept the same dates, imputation policy and target. The extended version adds the standard deviation, minimum and maximum of qualified daily means in the preceding seven calendar days (at least three measured days), and the change from two days ago to yesterday. These quantities can be computed before issue time.\n\n"
         +markdown(sensitivity.reset_index())+
-        "\n\nThe comparison reports mean MAE over the same three purged training folds. A negative difference favours the extended design. These overlapping summaries can amplify noise or collinearity in short windows. This exploratory check motivates a prospectively locked feature study; the ten-input operational protocol remains fixed."))
-    # Assign destinations after every insertion so that repeated section numbers
-    # for different streets still resolve to distinct pages.
-    contents = "\n".join(f"- [{title} · p. {i}](#page-{i})"
-                         for i, (title, _) in enumerate(pages[2:], 3))
-    pages[1] = ("Contents", contents)
+        "\n\nTable 6 reports mean MAE over three purged training folds. The extra predictors reduced MAE by 1.80 µg/m³ at Arshakunyats and 0.03 at Rubinyants but increased it by 1.69 at Aram. Overlapping summaries can amplify noise or collinearity in short windows. The mixed results support testing the additions on future dates before changing the ten inputs."))
+    pages = format_sections(pages, all_fig)
+    pages[2] = ("Contents", "\n".join(f"- [{title}](#page-{i})"
+                                for i, (title, _) in enumerate(pages, 1) if i not in (1, 3)))
     assembled = "\n\n<!-- page -->\n\n".join(
         f'<a name="page-{i}"></a>\n\n# {title}\n\n{body}'
         for i, (title, body) in enumerate(pages, 1)
     )
     write("ACADEMIC_REPORT",assembled)
     return pages
+
+
+def title_case(label):
+    small = {"and", "as", "at", "by", "for", "in", "of", "on", "or", "the", "to"}
+    return " ".join(w if i and w in small else "-".join(a if a in small else a[:1].upper()+a[1:] for a in w.split("-"))
+                    for i, w in enumerate(label.split()))
+
+
+def format_sections(pages, figures):
+    """Label exhibits once in reading order, before exporting either format."""
+    figure_names = figures.set_index("figure").title.to_dict()
+    table_titles = {
+        "location_id":"OpenAQ Identifiers and Local Measurement Windows",
+        "matched_rows":"Record Counts and Daily Coverage",
+        "timestamp":"One Raw Observation per Station",
+        "invalid_timestamps":"Quality Checks on Matched Sensor Records",
+        "definition":"Predictors Available at the Forecast Cutoff",
+        "extended minus original":"Mean Training-Fold MAE With and Without Additional Features",
+        "tukey_flags":"Distribution of Qualifying Daily Means",
+        "features":"Chronological Splits by Target Date",
+        "train_last":"Expanding Folds After Removing Unfinished Labels",
+        "CV R²":"Best Training-Fold Scores by Tree Family",
+        "mse":"Validation MAE and Historical Test Metrics",
+        "old_mae":"Original and Revised Historical Errors on Matched Dates",
+        "sum_original_minus_baseline":"Largest Daily Loss Relative to Persistence for Each Original Winner",
+        "train_mae":"Validation Winners and Historical Baseline Comparison",
+        "rmse":"Performance on the Reserved Later Dates",
+        "feature":"Largest Absolute Linear Regression Coefficients",
+        "later_n":"Original and Revised Winners With Historical and Later MAE",
+    }
+    labels = {"location_id":"Location ID", "sensor_id":"Sensor ID","first_hour":"First hour","last_hour":"Last hour",
+              "complete_days":"Qualified days","incomplete_days":"Partial days","zero_days":"Empty days",
+              "invalid_timestamps":"Invalid times","exact_duplicates":"Duplicates","nonfinite":"Nonfinite",
+              "conflict_rows":"Conflicts","retained_records":"Retained","wrong_units":"Unit errors",
+              "tukey_flags":"Tukey flags","q1":"Q1","q3":"Q3","std":"SD", "train_last":"Train end",
+              "score_first":"Score start","score_last":"Score end", "valid_mae":"Validation MAE",
+              "original_minus_baseline_abs_error":"Extra error","sum_original_minus_baseline":"Total excess",
+              "original_forecast":"Original estimate","persistence_mae":"Baseline MAE","historical_mae":"Test MAE",
+              "n":"n","r2":"R²","name":"Predictor","selected":"Selected model","feature":"Predictor"}
+    numbered = []
+    nt = nf = 0
+    for i, (title, body) in enumerate(pages):
+        if i < 3:
+            numbered.append((title, body))
+            continue
+        title=title_case(re.sub(r"^\d+\.\d* ","",title))
+        street=title.split(" · ")[0]
+        body=re.sub(r"; ([a-z])",lambda m:". "+m[1].upper(),body)
+        body=re.sub(r"^## (.+)$",lambda m:"## "+title_case(m[1]),body,flags=re.M)
+        def caption_table(match):
+            nonlocal nt
+            nt+=1
+            header, rows=match[0].split("\n",1)
+            keys=[col.strip() for col in header.strip("|").split("|")]
+            kind=next((key for key in table_titles if key in keys), None)
+            if not kind: raise ValueError(keys)
+            caption=table_titles[kind]
+            if kind in ("CV R²","mse","feature"):
+                caption+=" at "+street
+            def label(key):
+                default=key.replace("_"," ")
+                default=default[0].upper()+default[1:]
+                return labels.get(key,re.sub("mae|rmse|mse|cv",lambda m:m[0].upper(),default,flags=re.I))
+            header="| "+" | ".join(map(label,keys))+" |"
+            return f"**Table {nt}**\n\n*{caption}*\n\n{header}\n{rows}"
+        def caption_figure(match):
+            nonlocal nf
+            nf+=1
+            label=title_case(figure_names[match[2]])
+            return f"**Figure {nf}**\n\n*{label}*\n\n{match[0]}"
+        body=re.sub(r"^\|[^\n]+(?:\n\|[^\n]+)+",caption_table,body,flags=re.M)
+        body=re.sub(r"^!\[(.*?)\]\(figures/([^)]+)\.png\)",caption_figure,body,flags=re.M)
+        # Refer to each exhibit in its accompanying discussion.
+        def cite_figure(match):
+            prefix,num,discussion=match.groups()
+            if num in ("1","2","3"):
+                return match[0]
+            return prefix+discussion.rstrip(".")+f" (Figure {num})."
+        body=re.sub(r"(\*\*Figure (\d+)\*\*\n\n[^\n]+\n\n!\[[^\n]+\n\n)([^\n]+)",cite_figure,body)
+        if title.endswith("Grid Search Results"):
+            body=body.replace("Each point averages",f"Table {nt} reports the best scores. Each point averages")
+        if title.endswith("Dated Residuals"):
+            body=body.replace("Only the validation MAE column",f"Only the validation MAE column of Table {nt}")
+        numbered.append((title,body))
+    return numbered
+
+
+def subheading(title):
+    return (" · " in title and not title.startswith("Appendix")) or title in {
+        "Feature Construction", "Chronological Validation", "Training-Fold Feature Sensitivity", "Model Families",
+        "Boosting and Generalization", "Hyperparameter Search", "Validation Chronology",
+        "Paired Evidence for the Baseline", "Reserved Later Evaluation", "System Architecture and Assistant"}
 
 
 def render(pages,pdf=False):
@@ -248,41 +385,90 @@ def render(pages,pdf=False):
         for i,e in enumerate(equations):
             formatted=formatted.replace(f"FORMULAKEY{i}END",e)
         return formatted
-    css="""@page{size:A4;margin:15mm 17mm}body{font:11.4pt/1.5 Georgia,serif;color:#172a2b;margin:0}section{break-after:page}section:last-child{break-after:auto}h1,h2,h3,footer{font-family:Arial,sans-serif}h1{font-size:21pt;color:#195b58;margin:0 0 8mm}h2{font-size:14pt}h3{font-size:12pt}img:not(.formula){display:block;max-width:100%;max-height:75mm;margin:auto}img[src*="_monthly_cost."],img[src*="_importance."]{max-height:59mm}.formula{height:1.4em;vertical-align:middle}table{border-collapse:collapse;width:100%;font:8.7pt/1.35 Arial,sans-serif}td,th{padding:4px;border-bottom:1px solid #bbc9c7;text-align:left;overflow-wrap:anywhere}th{background:#e5eeeb}p{margin:.7em 0}li{margin:.16em 0}footer{color:#426766;font-size:8pt;margin:0 0 5mm;border-bottom:1px solid #c8d5d0}pre{white-space:pre-wrap;font-size:9pt}a{color:#155c58}"""
-    css += """
-    footer a{float:right;font-weight:bold}
-    #page-2 h1{margin-bottom:3mm}
-    nav a{display:flex;align-items:baseline;gap:7px;line-height:15pt;
-          font-family:Arial,sans-serif;font-size:10.5pt;font-weight:bold;text-decoration:none}
-    nav a.sub{padding-left:5mm;font-weight:normal;color:#304d4e;font-size:10pt}
-    nav a:hover,nav a:focus{background:#e5eeeb;text-decoration:underline}
-    nav .leader{flex:1;border-bottom:1px dotted #afc9c6}
+    css="""
+    @page{size:letter;margin:1in;@top-right{content:counter(page);font:12pt "Liberation Serif",serif}}
+    body{font:12pt/24pt "Liberation Serif","Times New Roman",serif;color:#111;margin:0}
+    h1,h2,h3,p,pre,ol,ul,figure{font-size:inherit;margin:0}
+    h1,h2,h3{break-after:avoid} h1{text-align:center} h3{font-style:italic}
+    p{text-indent:.5in;orphans:2;widows:2}
+    a{color:#15476c;text-underline-offset:2px}
+    section{break-before:page}
+    .continued{break-before:auto}
+    .exhibit img[src*="_calendar."],.exhibit img[src*="_correlations."]{max-height:2.05in}
+    #page-1{text-align:center;padding-top:72pt}#page-1 h1{margin-bottom:24pt}
+    #page-1 p,#page-2 p,.exhibit p{text-indent:0}
+    .references p{padding-left:.5in;text-indent:-.5in;overflow-wrap:anywhere;break-inside:avoid}
+    .back{display:block;text-align:right;font-size:10pt;line-height:15pt;break-before:avoid}
+    nav a{display:flex;align-items:baseline;gap:5pt;line-height:12.6pt;
+          font-size:11pt;font-weight:bold;text-decoration:none;color:#111}
+    nav a.sub{padding-left:18pt;font-weight:normal}
+    nav a:hover,nav a:focus{color:#15476c;text-decoration:underline}
+    nav .leader{flex:1;border-bottom:1px dotted #999}
     nav .number{font-variant-numeric:tabular-nums}
+    img:not(.formula){display:block;max-width:100%;max-height:2.65in;margin:auto}
+    .formula{height:1.3em;vertical-align:middle;max-width:100%}
+    .exhibit{break-inside:avoid}
+    table{border-collapse:collapse;width:100%;font:10pt/1.22 "Liberation Sans",sans-serif;
+          border-top:1pt solid;border-bottom:1pt solid}
+    td,th{padding:3pt 2pt;text-align:left;overflow-wrap:break-word}
+    th{border-bottom:.75pt solid;font-weight:normal}
+    td:not(:first-child){font-variant-numeric:tabular-nums}
+    pre{font:10pt/1.4 monospace;white-space:pre-wrap;overflow-wrap:anywhere;break-inside:avoid}
+    ul{columns:2;font:10pt/16pt "Liberation Sans",sans-serif;padding-left:16pt}
+    @media screen{body{max-width:6.5in;margin:auto;padding:2em}section{padding:1em 0}}
     """
 
-    def contents_html():
-        links = []
-        for i, (title, _) in enumerate(pages[2:], 3):
-            level = "sub" if re.match(r"^\d+\.\d", title) else "main"
-            links.append(f'<a class="{level}" href="#page-{i}">{html.escape(title)}'
-                         f'<span class="leader"></span><span class="number">{i}</span></a>')
-        return '<nav aria-label="Contents">' + "".join(links) + '</nav>'
-
+    targets = {i for i in range(2,len(pages)+1) if i!=3}
     def section(i, title, text):
-        back = '<a href="#page-2">Back to contents</a>' if i > 2 else ""
-        content = contents_html() if i == 2 else typeset(text)
-        return (f'<section id="page-{i}"><footer>{back}UFAR · AIRSCOPE · ARAME GEVORGYAN'
-                f' &nbsp; | &nbsp; {i:02d}</footer><h1>{html.escape(title)}</h1>{content}</section>')
+        if i==3:
+            return '<section id="page-3"><h1>Contents</h1>__CONTENTS__</section>'
+        content=typeset(text)
+        if subheading(title):
+            content=re.sub(r"<(/?)h2>",r"<\1h3>",content)
+        content=re.sub(r'(<p><strong>(?:Table|Figure) \d+</strong></p>\s*<p><em>.*?</em></p>\s*(?:<table>.*?</table>|<p><img .*?</p>))',
+                       r'<div class="exhibit">\1</div>',content,flags=re.S)
+        level="h2" if subheading(title) else "h1"
+        cls=' class="references"' if title=="References" else ""
+        if title=="Objectives": cls=' class="continued"'
+        heading=html.escape(title)
+        if title.startswith("Appendix"):
+            heading=heading.replace(" · ","<br>")
+        back='<a class="back" href="#page-3">Back to contents</a>' if i>3 and title!="Problem Statement" else ""
+        return f'<section id="page-{i}"{cls}><{level}>{heading}</{level}>{content}{back}</section>'
 
-    body = "".join(section(i, title, text) for i, (title, text) in enumerate(pages, 1))
+    body="".join(section(i,title,text) for i,(title,text) in enumerate(pages,1))
     dest=ROOT/"ACADEMIC_REPORT.html"
-    dest.write_text(f'<!doctype html><html lang="en"><meta charset="utf-8"><title>AirScope · UFAR academic report</title><style>{css}</style><body>{body}</body></html>')
+    def write_html(numbers):
+        links=[]
+        for i in sorted(targets):
+            title=pages[i-1][0]
+            level="sub" if subheading(title) else "main"
+            links.append(f'<a class="{level}" href="#page-{i}">{html.escape(title)}'
+                         f'<span class="leader"></span><span class="number">{numbers.get(i,"")}</span></a>')
+        contents='<nav aria-label="Contents">'+"".join(links)+'</nav>'
+        dest.write_text(f'<!doctype html><html lang="en"><meta charset="utf-8"><title>{html.escape(pages[0][0])}</title>'
+                        f'<meta name="author" content="Arame Gevorgyan"><style>{css}</style>'
+                        f'<body>{body.replace("__CONTENTS__",contents)}</body></html>',encoding="utf-8")
+
+    write_html({})
     if pdf:
         chrome=os.environ.get("CHROMIUM") or shutil.which("chromium") or next(iter(sorted(Path.home().glob(".cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell"))),None)
         if not chrome: raise RuntimeError("Set CHROMIUM to a local Chromium executable")
+        if not shutil.which("pdfinfo"): raise RuntimeError("Install Poppler pdfinfo to paginate the contents")
         with tempfile.TemporaryDirectory() as profile:
-            subprocess.run([str(chrome),"--headless","--no-sandbox","--disable-gpu","--disable-dev-shm-usage",
-                "--user-data-dir="+profile,"--no-pdf-header-footer","--print-to-pdf="+str(ROOT/"ACADEMIC_REPORT.pdf"),dest.as_uri()],check=True,timeout=90)
+            output=Path(profile)/"report.pdf"
+            def print_copy():
+                subprocess.run([str(chrome),"--headless","--no-sandbox","--disable-gpu","--disable-dev-shm-usage",
+                    "--user-data-dir="+profile,"--no-pdf-header-footer","--print-to-pdf="+str(output),dest.as_uri()],check=True,timeout=90)
+                names=subprocess.check_output(["pdfinfo","-dests",str(output)],text=True)
+                mapping={int(key):int(number) for number,key in re.findall(r'^\s*(\d+)\s+\[.*?\]\s+"page-(\d+)"',names,re.M)}
+                if not targets.issubset(mapping): raise ValueError("Missing PDF section destinations")
+                return mapping
+            # Section IDs are stable. Printed page numbers depend on the local fonts and page flow.
+            pages_by_id=print_copy()
+            write_html(pages_by_id)
+            if print_copy()!=pages_by_id: raise ValueError("Contents changed pagination")
+            shutil.copyfile(output,ROOT/"ACADEMIC_REPORT.pdf")
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser()

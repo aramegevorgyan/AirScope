@@ -8,9 +8,9 @@ The median is 20.50 µg/m³ and the mean is 34.73. 37 days cross a Tukey fence. 
 
 443 of 853 calendar days qualify. The largest daily mean was 227.95 µg/m³ on 2026-02-01. The blank intervals restrict both training and evaluation.
 
-![The largest hourly average occurs at 21:00 local time. The monthly means range from 13.06 to 78.49 µg/m³. Unequal coverage limits seasonal interpretation; cyclical calendar terms can capture periodic associations.](figures/Aram_calendar.png)
+![The largest hourly average occurs at 21:00 local time. The monthly means range from 13.06 to 78.49 µg/m³. Calendar patterns depend on coverage.](figures/Aram_calendar.png)
 
-The largest hourly average occurs at 21:00 local time. The monthly means range from 13.06 to 78.49 µg/m³. Unequal coverage limits seasonal interpretation; cyclical calendar terms can capture periodic associations.
+The largest hourly average occurs at 21:00 local time. The monthly means range from 13.06 to 78.49 µg/m³. Calendar patterns depend on coverage.
 
 ![Pearson correlation with the target is 0.71 for the one-day issue-relative lag and 0.42 for the seven-day lag. Correlations use complete pairs; the nearest input is the partial issue day.](figures/Aram_lags.png)
 
@@ -28,9 +28,9 @@ The median is 16.95 µg/m³ and the mean is 29.56. 37 days cross a Tukey fence. 
 
 451 of 853 calendar days qualify. The largest daily mean was 202.79 µg/m³ on 2026-01-31. The blank intervals restrict both training and evaluation.
 
-![The largest hourly average occurs at 19:00 local time. The monthly means range from 11.05 to 60.57 µg/m³. Unequal coverage limits seasonal interpretation; cyclical calendar terms can capture periodic associations.](figures/Rubinyants_calendar.png)
+![The largest hourly average occurs at 19:00 local time. The monthly means range from 11.05 to 60.57 µg/m³. Calendar patterns depend on coverage.](figures/Rubinyants_calendar.png)
 
-The largest hourly average occurs at 19:00 local time. The monthly means range from 11.05 to 60.57 µg/m³. Unequal coverage limits seasonal interpretation; cyclical calendar terms can capture periodic associations.
+The largest hourly average occurs at 19:00 local time. The monthly means range from 11.05 to 60.57 µg/m³. Calendar patterns depend on coverage.
 
 ![Pearson correlation with the target is 0.71 for the one-day issue-relative lag and 0.35 for the seven-day lag. Correlations use complete pairs; the nearest input is the partial issue day.](figures/Rubinyants_lags.png)
 
@@ -48,9 +48,9 @@ The median is 20.35 µg/m³ and the mean is 37.54. 37 days cross a Tukey fence. 
 
 452 of 853 calendar days qualify. The largest daily mean was 281.76 µg/m³ on 2026-02-02. The blank intervals restrict both training and evaluation.
 
-![The largest hourly average occurs at 21:00 local time. The monthly means range from 11.85 to 83.06 µg/m³. Unequal coverage limits seasonal interpretation; cyclical calendar terms can capture periodic associations.](figures/Arshakunyats_calendar.png)
+![The largest hourly average occurs at 21:00 local time. The monthly means range from 11.85 to 83.06 µg/m³. Calendar patterns depend on coverage.](figures/Arshakunyats_calendar.png)
 
-The largest hourly average occurs at 21:00 local time. The monthly means range from 11.85 to 83.06 µg/m³. Unequal coverage limits seasonal interpretation; cyclical calendar terms can capture periodic associations.
+The largest hourly average occurs at 21:00 local time. The monthly means range from 11.85 to 83.06 µg/m³. Calendar patterns depend on coverage.
 
 ![Pearson correlation with the target is 0.76 for the one-day issue-relative lag and 0.50 for the seven-day lag. Correlations use complete pairs; the nearest input is the partial issue day.](figures/Arshakunyats_lags.png)
 
