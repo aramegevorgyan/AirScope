@@ -6,7 +6,7 @@ Faculty of IMA · Year 3 · Academic year 2026–2027
 
 **Student** Arame Gevorgyan &nbsp; · &nbsp; **Supervisor** Varazdat Avetisyan
 
-[Open the MVP on AWS](https://51.21.135.235/) · [Open in Google Colab](https://colab.research.google.com/drive/1WpW6nMddNU3F8nd_4choV0iU65GH6FY_) · [Download the Colab ZIP](https://github.com/aramegevorgyan/AirScope/raw/refs/heads/app/colab/AirScope_project.zip) · [Read the academic report](https://github.com/aramegevorgyan/AirScope/blob/app/docs/academic_report/ACADEMIC_REPORT.pdf)
+[Open the MVP on AWS](https://16.170.172.158/) · [Open in Google Colab](https://colab.research.google.com/drive/1WpW6nMddNU3F8nd_4choV0iU65GH6FY_) · [Download the Colab ZIP](https://github.com/aramegevorgyan/AirScope/raw/refs/heads/app/colab/AirScope_project.zip) · [Read the academic report](https://github.com/aramegevorgyan/AirScope/blob/app/docs/academic_report/ACADEMIC_REPORT.pdf)
 
 AirScope forecasts the next day’s average PM₂.₅ at three monitoring stations in Yerevan. It compares persistence, linear regression, random forest and histogram gradient boosting using time-ordered data. Gemma 3n E2B explains verified results and compares streets.
 
